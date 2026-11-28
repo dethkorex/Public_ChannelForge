@@ -21,6 +21,9 @@ export class StudioIndex extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS registry_import (id INTEGER PRIMARY KEY, cursor TEXT, due INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS channel_numbers (key TEXT NOT NULL, channel_id TEXT NOT NULL, number TEXT NOT NULL, PRIMARY KEY(key,channel_id,number))");
     this.sql.exec("CREATE INDEX IF NOT EXISTS channel_number_lookup ON channel_numbers(number)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS channel_number_activity (key TEXT NOT NULL, channel_id TEXT NOT NULL, number TEXT NOT NULL, last_online INTEGER NOT NULL, PRIMARY KEY(key,channel_id,number))");
+    // Existing claims get a full grace period when their prior activity is unknown.
+    this.sql.exec("INSERT OR IGNORE INTO channel_number_activity SELECT key,channel_id,number,? FROM channel_numbers", Math.floor(Date.now()/1000));
     this.sql.exec("CREATE TABLE IF NOT EXISTS managed_channel_numbers (key TEXT PRIMARY KEY)");
     this.storage.transactionSync(() => {
       if (this.sql.exec("SELECT 1 FROM migration WHERE id=2").toArray().length) return;
@@ -34,8 +37,12 @@ export class StudioIndex extends DurableObject {
     if (!Array.isArray(inventory) || this.sql.exec("SELECT 1 FROM managed_channel_numbers WHERE key=?", key).toArray().length) return;
     for (const channel of inventory) {
       const number = channelNumberKey(channel.number);
-      if (number && number.length <= 12)
+      if (number && number.length <= 12) {
+        // A previously expired legacy channel cannot silently reclaim a released slot.
+        if (this.sql.exec("SELECT 1 FROM channel_number_activity WHERE key=? AND channel_id=? AND number=? AND last_online<=?", key, channel.id, number, Math.floor(Date.now()/1000)-7*86400).toArray().length) continue;
         this.sql.exec("INSERT OR IGNORE INTO channel_numbers VALUES(?,?,?)", key, channel.id, number);
+        this.sql.exec("INSERT OR IGNORE INTO channel_number_activity SELECT key,channel_id,number,? FROM channel_numbers WHERE key=? AND channel_id=? AND number=?", Math.floor(Date.now()/1000), key, channel.id, number);
+      }
     }
   }
 
@@ -61,11 +68,25 @@ export class StudioIndex extends DurableObject {
     if (oldest !== null) await this.storage.setAlarm((oldest + 14 * 86400) * 1000);
   }
 
+  expireChannelNumbers(now = Math.floor(Date.now()/1000)) {
+    this.sql.exec(`DELETE FROM channel_numbers WHERE EXISTS (
+      SELECT 1 FROM channel_number_activity a WHERE a.key=channel_numbers.key
+      AND a.channel_id=channel_numbers.channel_id AND a.number=channel_numbers.number AND a.last_online<=?)`, now-7*86400);
+    this.sql.exec("DELETE FROM channel_number_activity WHERE key NOT IN (SELECT key FROM profiles)");
+  }
+
+  channelNumberAvailable(number, key = "", channelId = "") {
+    this.expireChannelNumbers();
+    return !this.sql.exec("SELECT 1 FROM channel_numbers WHERE number=? AND NOT (key=? AND channel_id=?) LIMIT 1", number, key, channelId).toArray().length;
+  }
+
   channelNumberOwner(number) {
+    this.expireChannelNumbers();
     return Boolean(this.sql.exec("SELECT 1 FROM channel_numbers WHERE number=? LIMIT 1", number).toArray().length);
   }
 
   applyChannelNumbers(key, channels, mode) {
+    this.expireChannelNumbers();
     const own = new Set(this.sql.exec("SELECT channel_id,number FROM channel_numbers WHERE key=?", key).toArray()
       .map(row => JSON.stringify([row.channel_id,row.number])));
     const incoming = new Set();
@@ -75,8 +96,15 @@ export class StudioIndex extends DurableObject {
       incoming.add(channel.number);
     }
     if (mode === "sync") this.sql.exec("DELETE FROM channel_numbers WHERE key=?", key);
-    for (const channel of channels)
+    for (const channel of channels) {
       this.sql.exec("INSERT OR IGNORE INTO channel_numbers VALUES(?,?,?)", key, channel.id, channel.number);
+      // Sync/upgrade retries preserve activity; only a verified online probe renews it.
+      if (!own.has(JSON.stringify([channel.id,channel.number])))
+        this.sql.exec("INSERT OR REPLACE INTO channel_number_activity VALUES(?,?,?,?)", key, channel.id, channel.number, Math.floor(Date.now()/1000));
+      else this.sql.exec("INSERT OR IGNORE INTO channel_number_activity VALUES(?,?,?,?)", key, channel.id, channel.number, Math.floor(Date.now()/1000));
+    }
+    this.sql.exec(`DELETE FROM channel_number_activity WHERE key=? AND NOT EXISTS (
+      SELECT 1 FROM channel_numbers n WHERE n.key=channel_number_activity.key AND n.channel_id=channel_number_activity.channel_id AND n.number=channel_number_activity.number)`, key);
     this.sql.exec("INSERT OR IGNORE INTO managed_channel_numbers VALUES(?)", key);
     return "ok";
   }
@@ -146,6 +174,7 @@ export class StudioIndex extends DurableObject {
   remove(key) {
     this.sql.exec("DELETE FROM channel_numbers WHERE key=?", key);
     this.sql.exec("DELETE FROM managed_channel_numbers WHERE key=?", key);
+    this.sql.exec("DELETE FROM channel_number_activity WHERE key=?", key);
     this.sql.exec("DELETE FROM profiles WHERE key=?", key);
     this.sql.exec("DELETE FROM studios WHERE key=?", key);
     this.sql.exec("INSERT OR REPLACE INTO removed SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM registry_import WHERE id=1 AND cursor IS NULL)", key, Math.floor(Date.now()/1000));
@@ -198,6 +227,7 @@ export class StudioIndex extends DurableObject {
   }
 
   due(now, limit) {
+    this.expireChannelNumbers(now);
     const rows = this.sql.exec(`SELECT s.key,p.generation FROM studios s LEFT JOIN profiles p
       ON p.key=s.key WHERE due<=? ORDER BY due,s.key LIMIT ?`, now, limit).toArray();
     for (const {key} of rows) this.sql.exec("UPDATE studios SET due=? WHERE key=?", now+120, key);
@@ -211,7 +241,11 @@ export class StudioIndex extends DurableObject {
     if (observed.version) profile.creator_version = observed.version;
     if (observed.cinemaProtocol) profile.cinema_protocol = observed.cinemaProtocol;
     if (healthy) {
+      this.expireChannelNumbers(now);
       if (observed.inventory) {
+        for (const channel of observed.inventory) {
+          this.sql.exec("UPDATE channel_number_activity SET last_online=? WHERE key=? AND channel_id=? AND number=?", now, key, channel.id, channelNumberKey(channel.number));
+        }
         this.rememberLegacyNumbers(key, observed.inventory);
         if (this.sql.exec("SELECT 1 FROM managed_channel_numbers WHERE key=?", key).toArray().length) {
           const ids = new Set(this.sql.exec("SELECT channel_id FROM channel_numbers WHERE key=?", key).toArray().map(row => row.channel_id));

@@ -479,6 +479,13 @@ export default {
         return json({available:!await indexFor(env).channelNumberOwner(number)});
       }
       const numbers = pathname.match(/^\/v1\/creators\/([a-f0-9-]{8,64})\/channel-numbers$/);
+      if (numbers && method === "GET") {
+        if (!await ownedRegistration(request, env, numbers[1])) return json({error:"Invalid creator key."},403);
+        const query = new URL(request.url).searchParams;
+        const number = channelNumberKey(query.get("number"));
+        if (!number || number.length > 12) throw new Error("Invalid public channel number.");
+        return json({available:await indexFor(env).channelNumberAvailable(number,"creator:"+numbers[1],text(query.get("channel")))});
+      }
       if (numbers && method === "POST") return await manageChannelNumbers(request, env, numbers[1]);
       const relay = pathname.match(/^\/v1\/creators\/([0-9a-f-]{8,64})\/relay$/);
       if (relay && method === "POST") return await enrollRelay(request, env, relay[1]);

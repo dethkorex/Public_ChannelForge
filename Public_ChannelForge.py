@@ -555,6 +555,27 @@ def channel_number_key(value: str) -> str:
     return re.sub(r"\.0+(?=[0-9])", ".", re.sub(r"^0+(?=[0-9])", "", value.strip().lower()), count=1)
 
 
+def channel_number_availability(number: str, channel_id: str = "") -> dict:
+    number = number.strip()
+    if not number or len(number) > 12:
+        raise ValueError("Choose a channel number of up to 12 characters.")
+    key = channel_number_key(number)
+    if any(row["id"] != channel_id and channel_number_key(row["number"]) == key for row in channels()):
+        return {"available": False, "message": f"Channel {number} is already used in this Studio."}
+    settings = config()
+    query = urllib.parse.urlencode({"number": number})
+    path = "/v1/channel-number?" + query
+    secret = None
+    if settings.get("creator_id") and settings.get("creator_key"):
+        path = f'/v1/creators/{settings["creator_id"]}/channel-numbers?' + urllib.parse.urlencode({"number": number, "channel": channel_id})
+        secret = settings["creator_key"]
+    if settings.get("directory_url") != DEFAULT_DIRECTORY_URL:
+        return {"available": True}
+    result = directory_request("GET", path, key=secret, timeout=5)
+    return {"available": result.get("available") is True,
+            "message": f"Channel {number} is already reserved in the public guide. Choose another number."}
+
+
 def public_channel_numbers(values: list[dict]) -> list[dict]:
     return [{"id": channel["id"], "number": channel["number"]} for channel in values]
 
@@ -5226,6 +5247,9 @@ class Handler(BaseHTTPRequestHandler):
                     except ValueError:
                         pass
                 self.send_json(200, {"app": APP_NAME, "version": VERSION, "config": config(True), "channels": values, "now_playing": now_playing, "assets": asset_manifest(), "branding_styles": studio_branding.style_options(), "tools": plugin_tools(), "backup_count": len(list(BACKUP_DIR.glob("*.json"))), "data_dir": str(DATA_DIR), "server_base": server_base(), "playback_engine": ffmpeg_status(), "broadcasts": channel_activity()})
+            elif parsed.path == "/api/channel-number":
+                query = urllib.parse.parse_qs(parsed.query)
+                self.send_json(200, channel_number_availability(query.get("number", [""])[0], query.get("id", [""])[0]))
             elif parsed.path == "/api/plex/libraries":
                 self.send_json(200, {"libraries": plex_libraries()})
             elif parsed.path == "/api/plex/items":

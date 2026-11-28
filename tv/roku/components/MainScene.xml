@@ -5,6 +5,7 @@
     <field id="deepLinkRequest" type="assocarray" alwaysNotify="true" />
     <field id="alphaHealth" type="assocarray" />
     <field id="liveDepartureUrl" type="string" />
+    <field id="exitRequested" type="boolean" alwaysNotify="true" />
   </interface>
   <script type="text/brightscript" uri="MainScene.brs" />
   <script type="text/brightscript" uri="CatalogState.brs" />
@@ -12,6 +13,7 @@
   <script type="text/brightscript" uri="DeepLink.brs" />
   <children>
     <Rectangle width="1920" height="1080" color="0x050a11ff" />
+    <Group id="playbackInput" focusable="true" />
     <Video id="video" width="1920" height="1080" visible="false" enableScreenSaverWhilePlaying="false" />
     <SoundEffect id="navigationTick" uri="pkg:/sounds/navigation.wav" volume="36" />
     <Group id="guide">

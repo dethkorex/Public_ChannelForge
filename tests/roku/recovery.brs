@@ -232,6 +232,7 @@ sub main()
   m.homeWatch = focusTarget(true)
   m.homeLive = focusTarget(false)
   verify(onKeyEvent("left", true) and m.sideItems.focused, "Left from Watch Live reaches the sidebar")
+  verify(onKeyEvent("back", true) and m.top.exitRequested, "Back from Home requests a normal app exit")
   print "PASS Roku discovery and recovery"
 end sub
 

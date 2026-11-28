@@ -60,6 +60,7 @@ sub init()
   m.systemButtons[1].observeField("buttonSelected", "showDiagnostics")
   m.top.findNode("systemQuality").observeField("buttonSelected", "showPlaybackQuality")
   m.top.findNode("systemPair").observeField("buttonSelected", "showPairing")
+  m.playbackInput = m.top.findNode("playbackInput")
   m.liveControls = m.top.findNode("liveControls")
   m.liveControlButtons = []
   for each id in ["liveQuality", "liveUp", "liveDown", "liveGuide"]
@@ -540,7 +541,28 @@ sub showLivePlaybackControls()
   m.liveControlsTimer.control = "start"
 end sub
 sub refreshLiveControls()
+  if m.activeMovie <> invalid
+    m.top.findNode("liveChannel").text = "REWIND CINEMA"
+    m.top.findNode("liveTitle").text = m.activeMovie.title
+    m.top.findNode("liveNext").text = movieTimeLabel(m.moviePosition) + "  |  Rewind / Fast forward  |  Play/Pause"
+    m.liveControlButtons[1].text = "−30s"
+    m.liveControlButtons[2].text = "Pause"
+    if m.video.state = "paused" then m.liveControlButtons[2].text = "Resume"
+    m.liveControlButtons[3].text = "Eject"
+    quality = "HQ"
+    if m.qualityKbps = 1000 then quality = "Balanced"
+    if m.qualityKbps = 400 then quality = "Data Saver"
+    m.liveControlButtons[0].text = "Quality · " + quality
+    fraction = 0
+    if m.activeMovie.length > 0 then fraction = m.moviePosition / m.activeMovie.length
+    if fraction > 1 then fraction = 1
+    m.top.findNode("liveProgress").width = 1000 * fraction
+    return
+  end if
   if m.liveItem = invalid then hideLiveControls() : return
+  m.liveControlButtons[1].text = "CH +"
+  m.liveControlButtons[2].text = "CH −"
+  m.liveControlButtons[3].text = "Guide"
   feature = guideFeature(m.liveItem)
   m.top.findNode("liveChannel").text = "LIVE NOW  ·  CH " + m.liveItem.shortDescriptionLine1 + "  ·  " + m.liveItem.title
   m.top.findNode("liveTitle").text = feature.title
@@ -563,9 +585,11 @@ sub hideLiveControls()
   m.liveControlsTimer.control = "stop"
 end sub
 sub liveChannelUp()
+  if m.activeMovie <> invalid then seekMovie(-30) : return
   stepLiveChannel(1)
 end sub
 sub liveChannelDown()
+  if m.activeMovie <> invalid then toggleMoviePause() : return
   stepLiveChannel(-1)
 end sub
 sub stepLiveChannel(direction as integer)
@@ -584,6 +608,7 @@ sub stepLiveChannel(direction as integer)
   end if
 end sub
 sub returnFromLivePlayback()
+  if m.activeMovie <> invalid then animateTape(false) : return
   hideLiveControls()
   releaseLiveViewer()
   finishDiagnosticStall()
@@ -695,7 +720,7 @@ sub saveMoviePosition(completed as boolean)
   rows = []
   if not completed
     rows.Push({key: key, movieKey: movie.movieKey, studioId: m.movieStudioId,
-        title: movie.title, url: movie.url, poster: movie.hdPosterUrl, position: m.moviePosition})
+        title: movie.title, url: movie.url, poster: movie.hdPosterUrl, position: m.moviePosition, length: movie.length})
   end if
   for each previous in savedMovies()
     if previous.key <> key and rows.Count() < 12 then rows.Push(previous)
@@ -724,6 +749,7 @@ sub showContinueWatching()
       item.url = row.url
       item.streamFormat = "hls"
       item.hdPosterUrl = row.poster
+      if row.length <> invalid then item.length = row.length
       item.shortDescriptionLine1 = "• Resume at " + movieTimeLabel(row.position)
     end if
   end for
@@ -1133,6 +1159,7 @@ sub vaultLoaded(event as object)
         entry.description = movie.description
         entry.url = movie.url
         entry.streamFormat = movie.streamFormat
+        entry.length = movie.length
         entry.shortDescriptionLine1 = movie.shortDescriptionLine1
       end if
     end for
@@ -1397,7 +1424,7 @@ sub startCinemaMovie(item as object, position as float, studioId as string, dire
   releaseLiveViewer()
   resetPlaybackDiagnostics("movie")
   hideLiveControls()
-  m.video.enableUI = true
+  m.video.enableUI = false
   m.activeMovie = item
   m.moviePosition = position
   m.bookmarkCheckpoint = CreateObject("roTimespan")
@@ -1419,7 +1446,7 @@ sub startCinemaMovie(item as object, position as float, studioId as string, dire
   m.programBoundaryTimer.control = "stop"
   hideChannelBanner()
   showBuffering("CONNECTING TO THE STUDIO", item.title)
-  m.video.content = playbackContent(item, false, false) : m.video.visible = true : m.guide.visible = false : m.video.SetFocus(true)
+  m.video.content = playbackContent(item, false, false) : m.video.visible = true : m.guide.visible = false : m.playbackInput.SetFocus(true)
   if direct
     m.video.control = "play"
     startPlaybackDeadline()
@@ -1429,7 +1456,7 @@ sub startCinemaMovie(item as object, position as float, studioId as string, dire
 end sub
 sub animateTape(inserting as boolean)
   if m.activeMovie = invalid then return
-  if not inserting then finishDiagnosticStall()
+  if not inserting then finishDiagnosticStall() : hideLiveControls()
   m.ejectingMovie = not inserting
   m.crtWaiting = false
   m.crtLit = false
@@ -1477,9 +1504,11 @@ sub tapeMotionDone()
   else if m.crtLit = true
     m.top.findNode("tapeMotion").visible = false
     m.crtLit = false
+    if m.activeMovie <> invalid then m.playbackInput.SetFocus(true)
   else if not m.guide.visible and m.activeMovie <> invalid
     m.crtWaiting = true
     m.video.control = "play"
+    m.playbackInput.SetFocus(true)
     startPlaybackDeadline()
   end if
 end sub
@@ -1544,7 +1573,7 @@ sub playChannel(index as integer)
   m.liveProgramStop = 0
   updateLiveProgramStop()
   showBuffering("CONNECTING TO THE STUDIO", item.title)
-  m.video.content = playbackContent(item, false, item.continuous = true) : m.video.visible = true : m.video.control = "play" : m.guide.visible = false : m.top.SetFocus(true)
+  m.video.content = playbackContent(item, false, item.continuous = true) : m.video.visible = true : m.video.control = "play" : m.guide.visible = false : m.playbackInput.SetFocus(true)
   startPlaybackDeadline()
   showChannelBanner(item)
 end sub
@@ -1935,6 +1964,7 @@ function playbackContent(item as object, recovering as boolean, live as boolean)
   selected.title = item.title
   selected.streamFormat = item.streamFormat
   if item.playStart <> invalid then selected.playStart = item.playStart
+  if item.length <> invalid and item.length > 0 then selected.length = item.length
   selected.url = address
   if m.diagnosticClock <> invalid
     m.diagnosticPath = "direct"
@@ -2008,7 +2038,12 @@ function onKeyEvent(key as string, press as boolean) as boolean
     return false
   end if
   if m.liveControls.visible
-    if key = "back" then hideLiveControls() : m.top.SetFocus(true) : return true
+    if m.activeMovie <> invalid
+      if key = "play" then toggleMoviePause() : return true
+      if key = "fastforward" then seekMovie(30) : return true
+      if key = "rewind" or key = "replay" then seekMovie(-30) : return true
+    end if
+    if key = "back" then hideLiveControls() : m.playbackInput.SetFocus(true) : return true
     for index = 0 to m.liveControlButtons.Count() - 1
       if m.liveControlButtons[index].HasFocus()
         if key = "left" and index > 0 then m.liveControlButtons[index - 1].SetFocus(true) : return true
@@ -2033,6 +2068,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
     end for
     return false
   end if
+  if m.home.visible and key = "back" then m.top.exitRequested = true : return true
   if m.guide.visible and m.sideItems.HasFocus()
     if key = "right"
       focusPageContent()
@@ -2045,7 +2081,6 @@ function onKeyEvent(key as string, press as boolean) as boolean
     m.sideItems.SetFocus(true)
     return true
   end if
-  if m.home.visible and key = "back" then toggleDrawer() : return true
   if m.continuePage.visible and key = "left" and m.continueMovies.HasFocus() and m.continueMovies.itemFocused MOD 3 = 0
     m.sideItems.SetFocus(true)
     return true
@@ -2107,6 +2142,10 @@ function onKeyEvent(key as string, press as boolean) as boolean
     return false
   end if
   if m.guide.visible = false
+    if m.activeMovie <> invalid and not m.ejectingMovie and key = "play"
+      toggleMoviePause()
+      return true
+    end if
     if key = "options" and not m.ejectingMovie then showPlaybackQuality() : return true
     if key = "OK" and m.bufferPanel.visible and (m.retryPending or m.resolvingLive or m.resolvingMovie) then return true
     if key = "OK" and m.bufferPanel.visible and not m.waitingForVideo and m.activeMovie <> invalid and not m.ejectingMovie and not m.top.findNode("tapeMotion").visible
@@ -2119,6 +2158,11 @@ function onKeyEvent(key as string, press as boolean) as boolean
       m.liveRetries = 1
       resumePlayback()
       return true
+    end if
+    if m.activeMovie <> invalid and not m.ejectingMovie
+      if key = "OK" then showLivePlaybackControls() : return true
+      if key = "fastforward" or key = "right" then seekMovie(30) : return true
+      if key = "rewind" or key = "replay" or key = "left" then seekMovie(-30) : return true
     end if
     if key = "OK" and m.liveItem <> invalid
       if m.liveTuneAt <> invalid and m.liveTuneAt.TotalMilliseconds() < 250 then return true
@@ -2276,4 +2320,19 @@ sub presentDialog(panel as object)
   for each button in buttons.GetChildren(-1, 0)
     if button.Subtype() = "Button" then button.focusedTextColor = "0xffffffff"
   end for
+end sub
+
+sub toggleMoviePause()
+  if m.activeMovie = invalid or m.ejectingMovie then return
+  if m.video.state = "paused" then m.video.control = "resume" else m.video.control = "pause"
+  showLivePlaybackControls()
+  m.liveControlButtons[2].SetFocus(true)
+end sub
+sub seekMovie(delta as float)
+  if m.activeMovie = invalid or m.ejectingMovie then return
+  target = m.moviePosition + delta
+  if target < 0 then target = 0
+  if m.activeMovie.length > 0 and target >= m.activeMovie.length then target = m.activeMovie.length - 1
+  m.video.seek = target
+  showLivePlaybackControls()
 end sub

@@ -66,6 +66,7 @@ sub appendMovie(root as object, seen as object, match as object, item as dynamic
     node.AddFields({hasAddedDate: added})
   end if
   node.title = item.title
+  if item.duration_ms <> invalid then node.length = Int(item.duration_ms / 1000#)
   node.url = item.stream_url
   node.streamFormat = "hls"
   if item.summary <> invalid then node.description = item.summary

@@ -22,6 +22,21 @@ class CoreTests(unittest.TestCase):
         app.LOCAL_LIBRARY_CACHE.clear()
         app.PLEX_RESOURCE_CACHE.update({"expires": 0.0, "servers": {}})
 
+    def test_number_availability_rejects_a_local_duplicate_without_directory_requests(self):
+        app.atomic_json(app.CHANNELS_FILE, [{"id": "local", "number": "07"}])
+        with mock.patch.object(app, "directory_request") as request:
+            self.assertFalse(app.channel_number_availability("7")["available"])
+        request.assert_not_called()
+
+    def test_number_availability_checks_owner_without_sending_credentials_to_the_browser(self):
+        settings = {**app.config(), "directory_url": app.DEFAULT_DIRECTORY_URL,
+                    "creator_id": "a"*32, "creator_key": "fixture-key"}
+        with mock.patch.object(app, "config", return_value=settings), mock.patch.object(app, "directory_request", return_value={"available": True}) as request:
+            result = app.channel_number_availability("7", "channel-one")
+        self.assertTrue(result["available"])
+        self.assertNotIn("fixture-key", json.dumps(result))
+        request.assert_called_once_with("GET", "/v1/creators/"+"a"*32+"/channel-numbers?number=7&channel=channel-one", key="fixture-key", timeout=5)
+
     def test_public_config_hides_token(self):
         value = app.config(True)
         self.assertEqual(value["plex_token"], "")

@@ -278,4 +278,25 @@ test("registration survives origin outages, missing heartbeats and directory res
   await read(path,"DELETE",undefined,owner);
   await probe();
   assert.deepEqual((await catalog()).creators,[]);
+  // Real SQLite expiry: syncs cannot renew an offline channel, but verified online probes can.
+  const expiryKey="ed".repeat(32), successorKey="ef".repeat(32);
+  const expiry=(await read("/v1/creators","POST",{...route("expiry"),slug:"expiry"},expiryKey,201)).creator.id;
+  await numberOps(expiry,expiryKey,"sync",[{id:channels[0],number:"1"},{id:"offline-channel",number:"9001"}]);
+  const ownCheck="/v1/creators/"+expiry+"/channel-numbers?number=1&channel="+channels[0];
+  assert.equal((await read(ownCheck,"GET",undefined,expiryKey)).available,true);
+  await read(ownCheck,"GET",undefined,undefined,403);
+  assert.equal(await available("9001"),false);
+  now+=6*86400;await probe();
+  await numberOps(expiry,expiryKey,"sync",[{id:channels[0],number:"1"},{id:"offline-channel",number:"9001"}]);
+  assert.equal(await available("9001"),false);
+  now+=86400+1;
+  assert.equal(await available("9001"),true);
+  assert.equal(await available("1"),false);
+  const successor=(await read("/v1/creators","POST",{...route("successor"),slug:"successor"},successorKey,201)).creator.id;
+  await numberOps(successor,successorKey,"reserve",[{id:"replacement",number:"9001"}]);
+  assert.equal((await read("/v1/creators/"+expiry+"/channel-numbers?number=9001&channel=offline-channel","GET",undefined,expiryKey)).available,false);
+  await numberOps(expiry,expiryKey,"reserve",[{id:"offline-channel",number:"9001"}],409);
+  await read("/v1/creators/"+successor,"DELETE",undefined,successorKey);
+  assert.equal(await available("9001"),true);
+
 });
