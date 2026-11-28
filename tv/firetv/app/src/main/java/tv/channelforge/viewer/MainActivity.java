@@ -3450,10 +3450,7 @@ public class MainActivity extends Activity {
     }
 
     private void selectUpdate() {
-        if (updateBusy) return;
-        if (latestUpdateNotes.isEmpty()) {
-            checkUpdates(true);
-        } else showUpdateNotes();
+        checkUpdates(true);
     }
 
     private void showUpdateNotes() {

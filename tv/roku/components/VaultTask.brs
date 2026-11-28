@@ -10,6 +10,13 @@ sub load()
   query = "limit=24&offset=" + m.top.offset.ToStr()
   if m.top.recent then query = "limit=6&sort=added"
   if m.top.movieId <> "" then query = "limit=1&id=" + m.top.movieId
+  if m.top.filters <> invalid and not m.top.recent and m.top.movieId = ""
+    encoder = CreateObject("roUrlTransfer")
+    for each name in ["q", "decade", "genre", "rating"]
+      value = m.top.filters[name]
+      if GetInterface(value, "ifString") <> invalid and value <> "" then query += "&" + name + "=" + encoder.Escape(value)
+    end for
+  end if
   transfer = CreateObject("roUrlTransfer") : transfer.SetCertificatesFile("common:/certs/ca-bundle.crt") : transfer.InitClientCertificates() : transfer.SetUrl(m.top.url + joiner + query)
   transfer.EnableEncodings(true)
   transfer.SetMinimumTransferRate(128, 10)
@@ -26,6 +33,9 @@ sub load()
   end if
   if type(payload) = "roAssociativeArray" and type(payload.items) = "roArray"
     m.top.loaded = true
+    if payload.total <> invalid then m.top.total = payload.total
+    if type(payload.genres) = "roArray" then m.top.genres = payload.genres
+    if type(payload.ratings) = "roArray" then m.top.ratings = payload.ratings
     if payload.next_offset <> invalid and payload.next_offset > m.top.offset then m.top.nextOffset = payload.next_offset
     seen = {}
     match = CreateObject("roRegex", "[^[:alnum:]]+", "")

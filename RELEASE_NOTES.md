@@ -1,7 +1,11 @@
-# ChannelForge Alpha 4.6.5
+# ChannelForge Alpha 4.6.6
 
-- The desktop TV Quality and Channel Order controls stay readable on Linux. Pressing Escape in a dropdown leaves playback active.
-- Scan for Channels keeps the button and focus in place. The guide updates once the scan finishes and the mini-player continues playing.
-- Windows and Linux Studio can recover a missing or rejected managed relay key from Retry connection using the existing Studio registration and assigned VPS route.
-- The relay retires the previous key after the replacement carries a verified connection. Temporary network failures keep the existing key.
-- Includes the Windows updater and empty-lineup startup fixes from Alpha 4.6.2 and 4.6.3.
+- Roku has a rebuilt Home, live guide, Rewind Cinema, Continue Watching, Favorites and System using the Fire TV branding, typography and cassette artwork.
+- Roku guide discovery combines channels from participating Studios. Studio filters, guide search, rating order and local program times are available from the guide.
+- Fixed Roku remote focus traps, including empty Continue Watching, and kept channel controls visible while changing live channels. Background guide refresh preserves the selected channel.
+- Windows and Linux Studio now have an **M3U & XMLTV links** action on Channels, with selectable public guide URLs, copy buttons and file downloads under **Guide & playlist**.
+- Fire TV and Android Check for Update rechecks the current release rather than reopening a cached update result.
+- Roku keeps a small diagnostics queue and retries a report after a missed shutdown upload. Reports contain allowlisted technical metrics only.
+- Existing Studio keys, directory registration and accepted relay routes are retained. This update does not replace the relay enrollment or publishing system.
+
+Roku Store availability depends on Roku certification. The developer ZIP remains available for sideloading; it is not an Android APK.

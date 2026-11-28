@@ -42,7 +42,7 @@ function showView(view) {
   }
   document.body.classList.toggle("building-channel", building);
   $("#workspace-title").textContent = ({start:"Overview",watch:"Watch TV",channels:"Channels",library:"Library",assets:"Branding",
-    exports:"Guide artwork",setup:"Sources & sharing",system:"System",updates:"Updates",tools:"Community tools",
+    exports:"Guide & playlist",setup:"Sources & sharing",system:"System",updates:"Updates",tools:"Community tools",
     "studio-activity":"Activity","channel-builder":"Channel builder","channel-analytics":"Channel analytics"})[view] || "Studio";
   window.scrollTo({top:0});
 }
@@ -545,8 +545,8 @@ async function refresh() {
   $("#backup-count").textContent = `${state.backup_count || 0} backups available`;
   $("#data-dir").textContent = `Application data: ${state.data_dir}`;
   const base = state.server_base || location.origin;
-  $("#xmltv-url").textContent = `${base}/exports/guide.xml`;
-  $("#m3u-url").textContent = `${base}/exports/channels.m3u`;
+  $("#xmltv-url").value = `${base}/exports/guide.xml`;
+  $("#m3u-url").value = `${base}/exports/channels.m3u`;
   renderChannels(); renderWatchChannels(); renderAssets(); renderTools(); renderPlexProfile();
   renderLocalLibraries(); renderJellyfinConnections(); renderStudioSummary();
   renderBroadcasts(state.broadcasts);
@@ -1402,7 +1402,27 @@ $("#workspace-library-search").addEventListener("input",()=>{workspaceDisplayLim
 $("#channel-search").addEventListener("input",event=>{const query=event.target.value.trim().toLowerCase();document.querySelectorAll("[data-channel-card]").forEach(card=>card.hidden=!card.dataset.search.includes(query))});
 $("#topbar-scan").onclick=async()=>{const button=$("#topbar-scan");button.disabled=true;button.textContent="Scanning…";libraryMediaCache.clear();try{await loadWorkspaceLibraries(true);if(state.config.token_saved){const result=await api("/api/rewind/refresh",{method:"POST",body:"{}"});toast(`Libraries refreshed · ${result.movies} Plex movies added to Rewind Cinema.`)}else toast("Media libraries refreshed.");if($("#workspace-library").value)$("#workspace-library").dispatchEvent(new Event("change"));await refresh()}catch(error){toast(error.message,true)}finally{button.disabled=false;button.textContent="Scan libraries"}};
 $("#copy-install-command").onclick=async()=>{try{await navigator.clipboard.writeText($("#install-command").textContent);toast("Install command copied.")}catch{toast("Could not copy automatically. Select the command and copy it manually.",true)}};
-document.addEventListener("click",async event=>{const button=event.target.closest("[data-copy-target]");if(!button)return;try{await navigator.clipboard.writeText($(`#${button.dataset.copyTarget}`).textContent);button.textContent="✓ Copied";setTimeout(()=>button.textContent=button.dataset.copyTarget==="xmltv-url"?"Copy XMLTV URL":"Copy M3U URL",1800)}catch{toast("Could not copy automatically.",true)}});
+document.addEventListener("click", async event => {
+  const button = event.target.closest("[data-copy-target]");
+  if (!button) return;
+  const field = document.getElementById(button.dataset.copyTarget);
+  const label = button.textContent;
+  try {
+    try {
+      await navigator.clipboard.writeText(field.value);
+    } catch {
+      field.focus();
+      field.select();
+      if (!document.execCommand("copy")) throw new Error("Copy unavailable");
+    }
+    button.textContent = "✓ Copied";
+    setTimeout(() => { button.textContent = label; }, 1800);
+  } catch {
+    field.focus();
+    field.select();
+    toast("Your link is selected. Copy it with Ctrl+C or your device’s Copy action.", true);
+  }
+});
 $("#tv-player").addEventListener("loadstart",()=>{$("#playback-status").className="muted";$("#playback-status").textContent="Connecting through ChannelForge…"});
 $("#tv-player").addEventListener("canplay",()=>{$("#playback-status").className="muted";$("#playback-status").textContent="Stream ready."});
 $("#tv-player").addEventListener("playing",()=>{$("#playback-status").className="muted";$("#playback-status").textContent="✓ Playing live."});

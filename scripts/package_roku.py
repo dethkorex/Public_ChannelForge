@@ -11,7 +11,7 @@ SOURCE = Path(__file__).resolve().parents[1] / "tv" / "roku"
 
 def build(output: Path) -> str:
     entries = [SOURCE / "manifest"]
-    for directory in ("components", "source", "images", "sounds"):
+    for directory in ("components", "source", "images", "sounds", "fonts"):
         entries.extend(file for file in (SOURCE / directory).rglob("*") if file.is_file())
     output.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(output, "w") as archive:

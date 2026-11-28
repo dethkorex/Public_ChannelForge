@@ -8,7 +8,8 @@ sub load()
   known = m.top.hasPrevious
   if not m.top.hasPrevious
     previous = []
-    cached = ReadAsciiFile(cache)
+    cached = ""
+    if CreateObject("roFileSystem").Exists(cache) then cached = ReadAsciiFile(cache)
     if cached <> ""
       snapshot = ParseJson(cached)
       if validStudioList(snapshot)

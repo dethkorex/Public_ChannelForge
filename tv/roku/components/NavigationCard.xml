@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="NavigationCard" extends="Group">
+  <interface>
+    <field id="width" type="float" value="294" onChange="paint"/>
+    <field id="itemContent" type="node" onChange="itemChanged"/>
+    <field id="focusPercent" type="float" onChange="paint"/>
+  </interface>
+  <script type="text/brightscript" uri="NavigationCard.brs"/>
+  <children>
+    <Poster id="background" height="72" uri="pkg:/images/button-focus.9.png" visible="false"/>
+    <Poster id="icon" translation="[14,23]" width="26" height="26"/>
+    <Label id="title" translation="[48,2]" height="68" vertAlign="center" color="0xb7c8e5ff">
+      <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="26"/>
+    </Label>
+  </children>
+</component>

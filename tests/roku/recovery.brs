@@ -61,6 +61,8 @@ sub main()
   writeMovieBookmark(bookmarks, "new film", 16.0, true, 1002 + 30 * 24 * 60 * 60)
   verify(movieResumePosition(bookmarks, "new film", []) = 0, "a completed movie starts over")
 
+  m.liveControls = {visible: false}
+  m.liveControlsTimer = {}
   m.guide = {visible: false}
   m.video = {state: "buffering", content: {title: "QA"}, position: 15, visible: true}
   m.bufferTitle = {} : m.bufferDetails = {} : m.bufferPanel = {}
@@ -177,6 +179,16 @@ sub main()
   m.insertMovie = focusTarget(false)
   m.moreMovies = focusTarget(false)
   m.homeMenu = focusTarget(false)
+  m.sideItems = focusTarget(false)
+  m.studioPicker = focusTarget(false)
+  m.liveControls = {visible: false}
+  m.systemPage = {visible: false}
+  m.favoritesPage = {visible: false}
+  m.libraryPresentation = {visible: true}
+  m.livePresentation = {visible: false}
+  m.movieFilterButtons = []
+  m.guideToolbar = []
+  m.cinemaStudios = focusTarget(false)
   m.guideSchedule = focusTarget(false)
   m.guideSort = focusTarget(false)
   m.channels = focusTarget(false)
@@ -190,20 +202,41 @@ sub main()
   m.insertMovie.focused = false
   m.vault.focused = false
   m.channels.focused = true
+  m.libraryPresentation.visible = false
+  m.livePresentation.visible = true
+  search = focusTarget(false)
+  m.guideToolbar = [search, m.guideSort, m.guideSchedule]
+  m.studioChips = focusTarget(false)
   verify(onKeyEvent("up", true) and m.guideSort.focused, "Up from the first channel reaches guide sorting")
   m.channels.focused = false
-  verify(onKeyEvent("right", true) and m.updates.focused, "Right from guide sorting reaches System")
+  verify(onKeyEvent("right", true) and m.guideSchedule.focused, "Right from sorting reaches Full Guide")
+  m.guideSchedule.focused = false
+  m.studioPicker.focused = false
   m.guideSort.focused = true
-  verify(onKeyEvent("left", true) and m.guideSchedule.focused, "Left from guide sorting reaches channel schedule")
+  verify(onKeyEvent("left", true) and search.focused, "Left from guide sorting reaches Search Guide")
   m.home.visible = true
   m.updates.focused = false
   focusSystemButton()
   verify(m.updates.focused, "Closing System on Home restores focus to the shared header control")
+  m.top = {dialog: invalid, nodes: {}, findNode: function(id) : return m.nodes[id] : end function}
+  browse = focusTarget(true)
+  m.top.nodes.continueBrowse = browse
+  m.home.visible = false
+  m.continuePage.visible = true
+  m.continueMovies = focusTarget(false)
+  m.sideItems.focused = false
+  verify(onKeyEvent("left", true) and m.sideItems.focused, "Empty Continue Watching has a working exit to the sidebar")
+  m.home.visible = true
+  m.continuePage.visible = false
+  m.sideItems.focused = false
+  m.homeWatch = focusTarget(true)
+  m.homeLive = focusTarget(false)
+  verify(onKeyEvent("left", true) and m.sideItems.focused, "Left from Watch Live reaches the sidebar")
   print "PASS Roku discovery and recovery"
 end sub
 
 function focusTarget(focused as boolean) as object
-  return {focused: focused, HasFocus: function() : return m.focused : end function, SetFocus: sub(value as boolean) : m.focused = value : end sub}
+  return {focused: focused, visible: true, HasFocus: function() : return m.focused : end function, SetFocus: sub(value as boolean) : m.focused = value : end sub}
 end function
 
 function fakeClock(elapsed as integer) as object

@@ -1,4 +1,11 @@
 sub init()
+  device = CreateObject("roDeviceInfo")
+  display = device.GetDisplaySize()
+  m.displayWidth = display.w
+  m.displayHeight = display.h
+  m.osMajor = 0
+  os = device.GetOSVersion()
+  if os.major <> invalid then m.osMajor = Int(Val(os.major.ToStr()))
   m.guide = m.top.findNode("guide") : m.video = m.top.findNode("video") : m.creators = m.top.findNode("creators") : m.channels = m.top.findNode("channels") : m.vault = m.top.findNode("vault") : m.updates = m.top.findNode("updates") : m.status = m.top.findNode("status") : m.directoryTimer = m.top.findNode("directoryTimer")
   m.creators.observeField("itemSelected", "creatorSelected") : m.channels.observeField("itemSelected", "channelSelected") : m.vault.observeField("itemSelected", "vaultSelected") : m.updates.observeField("buttonSelected", "showSystem")
   m.home = m.top.findNode("home")
@@ -19,11 +26,51 @@ sub init()
   m.drawer = m.top.findNode("navigationDrawer")
   m.drawerItems = m.top.findNode("navigationItems")
   choices = CreateObject("roSGNode", "ContentNode")
-  for each label in ["Home", "Live TV Guide", "Rewind Cinema", "Continue Watching", "System"]
-    choices.CreateChild("ContentNode").title = label
+  icons = ["home", "live", "cinema", "continue", "favorites", "system"]
+  for each label in ["Home", "Live TV Guide", "Rewind Cinema", "Continue Watching", "Favorites", "System"]
+    item = choices.CreateChild("ContentNode")
+    item.title = label
+    item.AddFields({active: label = "Home"})
+    item.hdPosterUrl = "pkg:/images/nav-" + icons[choices.GetChildCount() - 1] + ".png"
   end for
   m.drawerItems.content = choices
   m.drawerItems.observeField("itemSelected", "drawerSelected")
+  m.sideNavigation = m.top.findNode("sideNavigation")
+  m.sideItems = m.top.findNode("sideItems")
+  m.sideItems.content = choices.Clone(true)
+  m.sideItems.observeField("itemSelected", "sideSelected")
+  m.studioPicker = m.top.findNode("studioPicker")
+  m.studioPicker.observeField("buttonSelected", "showStudioPicker")
+  m.studioChips = m.top.findNode("studioChips")
+  m.studioChips.observeField("rowItemSelected", "studioChipSelected")
+  m.cinemaStudios = m.top.findNode("cinemaStudios")
+  m.cinemaStudios.observeField("rowItemSelected", "cinemaStudioSelected")
+  m.favoritesOnly = false
+  m.favoritesPage = m.top.findNode("favoritesPage")
+  m.favoriteChannels = m.top.findNode("favoriteChannels")
+  m.favoriteChannels.observeField("itemSelected", "watchFavorite")
+  m.top.findNode("favoritesBrowse").observeField("buttonSelected", "openLiveGuide")
+  m.top.findNode("continueBrowse").observeField("buttonSelected", "openCinema")
+  m.systemPage = m.top.findNode("systemPage")
+  m.systemButtons = []
+  for each id in ["systemUpdate", "systemDiagnostics"]
+    m.systemButtons.Push(m.top.findNode(id))
+  end for
+  m.systemButtons[0].observeField("buttonSelected", "checkUpdates")
+  m.systemButtons[1].observeField("buttonSelected", "showDiagnostics")
+  m.top.findNode("systemQuality").observeField("buttonSelected", "showPlaybackQuality")
+  m.top.findNode("systemPair").observeField("buttonSelected", "showPairing")
+  m.liveControls = m.top.findNode("liveControls")
+  m.liveControlButtons = []
+  for each id in ["liveQuality", "liveUp", "liveDown", "liveGuide"]
+    m.liveControlButtons.Push(m.top.findNode(id))
+  end for
+  m.liveControlButtons[0].observeField("buttonSelected", "showPlaybackQuality")
+  m.liveControlButtons[1].observeField("buttonSelected", "liveChannelUp")
+  m.liveControlButtons[2].observeField("buttonSelected", "liveChannelDown")
+  m.liveControlButtons[3].observeField("buttonSelected", "returnFromLivePlayback")
+  m.liveControlsTimer = m.top.findNode("liveControlsTimer")
+  m.liveControlsTimer.observeField("fire", "refreshLiveControls")
   m.homeWatch.observeField("buttonSelected", "watchHomeChannel")
   m.homeChannels.observeField("itemSelected", "watchHomeSelection")
   m.homeMovies.observeField("itemSelected", "selectHomeMovie")
@@ -32,10 +79,26 @@ sub init()
   m.guideSchedule = m.top.findNode("guideSchedule")
   m.guideSchedule.observeField("buttonSelected", "openGuideSchedule")
   m.guideSort.observeField("buttonSelected", "toggleGuideSort")
+  m.guideToolbar = []
+  for each id in ["scanChannels", "guideEarlier", "guideNow", "guideLater", "searchGuide", "guideSort", "guideSchedule"]
+    m.guideToolbar.Push(m.top.findNode(id))
+  end for
+  m.top.findNode("scanChannels").observeField("buttonSelected", "refreshCatalog")
+  m.top.findNode("guideEarlier").observeField("buttonSelected", "earlierGuide")
+  m.top.findNode("guideNow").observeField("buttonSelected", "currentGuide")
+  m.top.findNode("guideLater").observeField("buttonSelected", "laterGuide")
+  m.top.findNode("searchGuide").observeField("buttonSelected", "searchGuide")
+  m.guideSearch = ""
+  m.guideScrollX = 0
+  m.studioGuides = {}
+  m.additionalGuideTasks = []
+  m.guideStudioFilter = ""
   selectCatalogPresentation(false, false)
   m.sortByRating = false
   m.navigationTick = m.top.findNode("navigationTick")
   m.homeLive.observeField("buttonSelected", "openLiveGuide")
+  m.homeAllChannels = m.top.findNode("homeAllChannels")
+  m.homeAllChannels.observeField("buttonSelected", "openLiveGuide")
   m.homeCinema.observeField("buttonSelected", "openCinema")
   m.homeMenu.observeField("buttonSelected", "toggleDrawer")
   m.programArt = m.top.findNode("programArt")
@@ -68,6 +131,19 @@ sub init()
   m.insertMovie.observeField("buttonSelected", "insertSelectedMovie")
   m.moreMovies = m.top.findNode("moreMovies")
   m.moreMovies.observeField("buttonSelected", "loadMoreMovies")
+  m.movieFilters = {q: "", decade: "", genre: "", rating: ""}
+  m.movieFilterButtons = []
+  for index = 0 to 6
+    button = m.top.findNode("movieDecade" + index.ToStr())
+    button.observeField("buttonSelected", "movieDecadeSelected")
+    m.movieFilterButtons.Push(button)
+  end for
+  for each id in ["movieSearch", "movieGenre", "movieRating"]
+    m.movieFilterButtons.Push(m.top.findNode(id))
+  end for
+  m.top.findNode("movieSearch").observeField("buttonSelected", "searchMovies")
+  m.top.findNode("movieGenre").observeField("buttonSelected", "chooseMovieGenre")
+  m.top.findNode("movieRating").observeField("buttonSelected", "chooseMovieRating")
   m.tapeTimer = m.top.findNode("tapeTimer")
   m.tapeTimer.observeField("fire", "tapeMotionDone")
   m.ejectingMovie = false
@@ -100,9 +176,11 @@ sub refreshCatalog()
   requestCatalog()
 end sub
 sub showHome()
+  activateNavigation(0)
   cancelDeepLink()
   playMenuSound()
   m.continuePage.visible = false
+  restoreFullGuide()
   m.home.visible = true
   selectCatalogPresentation(false, false)
   if m.homeWatch <> invalid then updateHomeFeature()
@@ -117,11 +195,176 @@ end sub
 sub drawerSelected()
   choice = m.drawerItems.itemSelected
   m.drawer.visible = false
+  navigatePage(choice)
+end sub
+sub sideSelected()
+  navigatePage(m.sideItems.itemSelected)
+end sub
+sub navigatePage(choice as integer)
+  m.systemPage.visible = false
+  m.favoritesPage.visible = false
+  activateNavigation(choice)
   if choice = 0 then showHome()
   if choice = 1 then openLiveGuide()
   if choice = 2 then openCinema()
   if choice = 3 then showContinueWatching()
-  if choice = 4 then showSystem()
+  if choice = 4 then showFavorites()
+  if choice = 5 then showSystem()
+end sub
+sub showStudioPicker()
+  if m.creators.content = invalid or m.creators.content.GetChildCount() = 0 then refreshCatalog() : return
+  panel = viewerDialog()
+  panel.title = "Choose a Studio"
+  options = []
+  for each creator in m.creators.content.GetChildren(-1, 0)
+    options.Push(creator.title)
+  end for
+  options.Push("Scan for channels")
+  options.Push("Close")
+  panel.buttons = options
+  panel.observeField("buttonSelected", "studioPicked")
+  presentDialog(panel)
+end sub
+sub activateNavigation(choice as integer)
+  for each list in [m.sideItems, m.drawerItems]
+    for index = 0 to list.content.GetChildCount() - 1
+      list.content.GetChild(index).active = index = choice
+    end for
+    list.jumpToItem = choice
+  end for
+end sub
+sub studioPicked()
+  if m.top.dialog = invalid then return
+  choice = m.top.dialog.buttonSelected
+  m.top.dialog = invalid
+  if m.creators.content = invalid then return
+  if choice < m.creators.content.GetChildCount()
+    restoreFullGuide()
+    m.creators.jumpToItem = choice
+    loadCreator(choice)
+  else if choice = m.creators.content.GetChildCount()
+    refreshCatalog()
+  end if
+  m.studioPicker.SetFocus(true)
+end sub
+sub renderStudioChips()
+  root = CreateObject("roSGNode", "ContentNode")
+  row = root.CreateChild("ContentNode")
+  all = row.CreateChild("ContentNode")
+  all.title = "ALL STUDIOS"
+  all.AddFields({studioFilter: "", active: m.guideStudioFilter = ""})
+  if m.creators.content <> invalid
+    for each creator in m.creators.content.GetChildren(-1, 0)
+      chip = row.CreateChild("ContentNode")
+      chip.title = creator.title
+      key = studioKey(creator)
+      chip.AddFields({studioFilter: key, active: m.guideStudioFilter = key})
+    end for
+  end if
+  m.studioChips.content = root
+  cinema = CreateObject("roSGNode", "ContentNode")
+  row = cinema.CreateChild("ContentNode")
+  if m.creators.content <> invalid
+    for index = 0 to m.creators.content.GetChildCount() - 1
+      creator = m.creators.content.GetChild(index)
+      if creator.shortDescriptionLine2 <> ""
+        chip = row.CreateChild("ContentNode")
+        chip.title = creator.title
+        chip.AddFields({creatorIndex: index, active: creator.url = m.creatorUrl})
+      end if
+    end for
+  end if
+  m.cinemaStudios.content = cinema
+end sub
+sub cinemaStudioSelected()
+  if m.cinemaStudios.content = invalid then return
+  position = m.cinemaStudios.rowItemSelected
+  item = m.cinemaStudios.content.GetChild(0).GetChild(position[1])
+  if item = invalid then return
+  loadCreator(item.creatorIndex)
+  renderStudioChips()
+  m.vault.SetFocus(true)
+end sub
+sub studioChipSelected()
+  if m.studioChips.content = invalid then return
+  position = m.studioChips.rowItemSelected
+  row = m.studioChips.content.GetChild(0)
+  item = row.GetChild(position[1])
+  if item = invalid then return
+  m.guideStudioFilter = item.studioFilter
+  applyGuideSort()
+  renderStudioChips()
+  m.channels.SetFocus(true)
+end sub
+sub restoreFullGuide()
+  if not m.favoritesOnly then return
+  m.favoritesOnly = false
+  if m.guideRows = invalid then return
+  root = CreateObject("roSGNode", "ContentNode")
+  for each channel in m.guideRows
+    root.AppendChild(channel.Clone(true))
+  end for
+  m.channels.content = root
+end sub
+sub showFavorites()
+  activateNavigation(4)
+  restoreFullGuide()
+  m.home.visible = false
+  m.continuePage.visible = false
+  selectCatalogPresentation(false, false)
+  m.favoritesPage.visible = true
+  favorites = CreateObject("roRegistrySection", "ChannelForgeFavorites")
+  root = CreateObject("roSGNode", "ContentNode")
+  if m.guideRows <> invalid
+    for each channel in m.guideRows
+      if favorites.Read(channelFavoriteKey(channel)) = "1"
+        feature = guideFeature(channel)
+        item = channel.Clone(true)
+        item.hdPosterUrl = feature.artwork
+        item.shortDescriptionLine1 = feature.title
+        item.AddFields({progress: feature.fraction})
+        root.AppendChild(item)
+      end if
+    end for
+  end if
+  m.favoriteChannels.content = root
+  m.top.findNode("favoriteStatus").text = "Select a channel to watch live"
+  if root.GetChildCount() = 0 then m.top.findNode("favoriteStatus").text = "Press * on a channel in the guide to save it here."
+  m.top.findNode("favoritesBrowse").SetFocus(true)
+  if root.GetChildCount() > 0 then m.favoriteChannels.SetFocus(true)
+end sub
+sub watchFavorite()
+  if m.favoriteChannels.content = invalid or m.channels.content = invalid then return
+  item = m.favoriteChannels.content.GetChild(m.favoriteChannels.itemSelected)
+  if item = invalid then return
+  for index = 0 to m.channels.content.GetChildCount() - 1
+    if m.channels.content.GetChild(index).url = item.url then playChannel(index) : return
+  end for
+  m.channels.content.AppendChild(item.Clone(true))
+  playChannel(m.channels.content.GetChildCount() - 1)
+end sub
+function channelFavoriteKey(channel as object) as string
+  id = channel.url
+  if channel.channelId <> invalid and channel.channelId <> "" then id = channel.channelId
+  studio = m.creatorId
+  if channel.sourceStudioId <> invalid and channel.sourceStudioId <> "" then studio = channel.sourceStudioId
+  return studio + ":" + id
+end function
+sub toggleChannelFavorite()
+  if m.channels.content = invalid then return
+  channel = m.channels.content.GetChild(m.channels.itemFocused)
+  if channel = invalid then return
+  favorites = CreateObject("roRegistrySection", "ChannelForgeFavorites")
+  key = channelFavoriteKey(channel)
+  if favorites.Read(key) = "1"
+    favorites.Delete(key)
+    m.status.text = "Removed from favorites"
+  else
+    favorites.Write(key, "1")
+    m.status.text = "Added to favorites  ·  Find it in the left menu"
+  end if
+  favorites.Flush()
+  if m.favoritesOnly then showFavorites()
 end sub
 sub watchHomeChannel()
   cancelDeepLink()
@@ -139,8 +382,44 @@ sub openGuideSchedule()
   if index < 0 then index = 0
   m.scheduleChannel = m.channels.content.GetChild(index)
   if m.scheduleChannel = invalid then return
-  m.scheduleHour = 0
+  if m.scheduleHour = invalid then m.scheduleHour = 0
   showGuideSchedule()
+end sub
+sub earlierGuide()
+  if m.scheduleHour = invalid then m.scheduleHour = 0
+  if m.scheduleHour > 0 then m.scheduleHour--
+  applyGuideSort()
+end sub
+sub currentGuide()
+  m.scheduleHour = 0
+  m.guideScrollX = 0
+  m.top.findNode("guideScrollContent").translation = [0, 0]
+  applyGuideSort()
+  updateGuideArtwork()
+  m.channels.SetFocus(true)
+end sub
+sub laterGuide()
+  if m.scheduleHour = invalid then m.scheduleHour = 0
+  if m.scheduleHour < 12 then m.scheduleHour++
+  applyGuideSort()
+end sub
+sub searchGuide()
+  panel = CreateObject("roSGNode", "KeyboardDialog")
+  panel.title = "Search guide"
+  panel.text = m.guideSearch
+  panel.buttons = ["Search", "Clear", "Cancel"]
+  panel.observeField("buttonSelected", "guideSearchSelected")
+  presentDialog(panel)
+end sub
+sub guideSearchSelected()
+  if m.top.dialog = invalid then return
+  choice = m.top.dialog.buttonSelected
+  text = LCase(m.top.dialog.text.Trim())
+  m.top.dialog = invalid
+  if choice = 2 then return
+  m.guideSearch = ""
+  if choice = 0 then m.guideSearch = text
+  applyGuideSort()
 end sub
 sub showGuideSchedule()
   channel = m.scheduleChannel
@@ -160,12 +439,12 @@ sub showGuideSchedule()
     end if
   end for
   if text = "" then text = "No programs listed for this time."
-  panel = CreateObject("roSGNode", "Dialog")
+  panel = viewerDialog()
   panel.title = channel.title + "  •  " + m.scheduleHour.ToStr() + "h ahead"
   panel.message = text
   panel.buttons = ["Previous hour", "Next hour", "Now", "Close"]
   panel.observeField("buttonSelected", "guideScheduleSelected")
-  m.top.dialog = panel
+  presentDialog(panel)
 end sub
 sub guideScheduleSelected()
   if m.top.dialog = invalid then return
@@ -184,11 +463,13 @@ sub selectHomeMovie()
   revealMovie(item)
 end sub
 sub openLiveGuide()
+  activateNavigation(1)
   cancelDeepLink()
   completeAppLaunch()
   m.top.signalBeacon("EPGLaunchInitiate")
   playMenuSound()
   m.continuePage.visible = false
+  restoreFullGuide()
   m.home.visible = false
   selectCatalogPresentation(false, true)
   m.channels.SetFocus(true)
@@ -196,69 +477,114 @@ sub openLiveGuide()
   m.top.signalBeacon("EPGLaunchComplete")
 end sub
 sub openCinema()
+  activateNavigation(2)
   cancelDeepLink()
   completeAppLaunch()
   playMenuSound()
   m.continuePage.visible = false
+  restoreFullGuide()
   m.home.visible = false
   selectCatalogPresentation(true, true)
   m.vault.SetFocus(true)
 end sub
 sub selectCatalogPresentation(cinema as boolean, showControls as boolean)
+  if m.systemPage <> invalid then m.systemPage.visible = false
+  if m.favoritesPage <> invalid then m.favoritesPage.visible = false
   if m.livePresentation <> invalid then m.livePresentation.visible = not cinema
   if m.libraryPresentation <> invalid then m.libraryPresentation.visible = cinema
   if m.guideSchedule <> invalid then m.guideSchedule.visible = showControls and not cinema
   if m.guideSort <> invalid then m.guideSort.visible = showControls and not cinema
+  if m.sideNavigation <> invalid then m.sideNavigation.visible = true
+  if m.studioPicker <> invalid then m.studioPicker.visible = false
 end sub
 sub playMenuSound()
   if m.navigationTick <> invalid and m.navigationTick.state <> "playing" then m.navigationTick.control = "play"
 end sub
 sub showSystem()
+  activateNavigation(5)
   playMenuSound()
-  panel = CreateObject("roSGNode", "Dialog")
-  panel.title = "System"
-  diagnostics = "Playback diagnostics"
-  panel.buttons = ["Check for Update", diagnostics, "Pair a Studio", "Close", "Playback quality"]
-  panel.observeField("buttonSelected", "systemSelected")
-  m.top.dialog = panel
-end sub
-sub systemSelected()
-  if m.top.dialog = invalid then return
-  choice = m.top.dialog.buttonSelected
-  m.top.dialog = invalid
-  if choice = 0 then checkUpdates()
-  if choice = 1 then showDiagnostics()
-  if choice = 2 then showPairing()
-  if choice = 3 then focusSystemButton()
-  if choice = 4 then showPlaybackQuality()
+  m.home.visible = false
+  m.continuePage.visible = false
+  selectCatalogPresentation(false, false)
+  m.systemPage.visible = true
+  m.systemButtons[0].SetFocus(true)
 end sub
 sub showPlaybackQuality()
-  panel = CreateObject("roSGNode", "Dialog")
+  panel = viewerDialog()
   panel.title = "Playback quality"
   panel.message = "Lower the quality when a channel or movie buffers."
   panel.buttons = ["HQ · up to 720p", "Balanced · 480p / 1 Mbps", "Data Saver · 270p / 0.4 Mbps", "Close"]
   panel.observeField("buttonSelected", "playbackQualitySelected")
-  m.top.dialog = panel
+  presentDialog(panel)
 end sub
-sub showLivePlaybackControls()
-  panel = CreateObject("roSGNode", "Dialog")
-  panel.title = m.liveItem.title
-  panel.message = "Live TV controls"
-  panel.buttons = ["Quality", "Channel up", "Channel down", "Live TV Guide"]
-  panel.observeField("buttonSelected", "livePlaybackControlSelected")
-  m.top.dialog = panel
+sub showAdvancedSystem()
+  panel = viewerDialog()
+  panel.title = "Advanced"
+  panel.buttons = ["Playback quality", "Pair a Studio", "Close"]
+  panel.observeField("buttonSelected", "advancedSystemSelected")
+  presentDialog(panel)
 end sub
-sub livePlaybackControlSelected()
+sub advancedSystemSelected()
   if m.top.dialog = invalid then return
   choice = m.top.dialog.buttonSelected
   m.top.dialog = invalid
-  if m.liveItem = invalid then return
   if choice = 0 then showPlaybackQuality()
-  if choice = 1 then playChannel(m.channels.itemFocused + 1)
-  if choice = 2 then playChannel(m.channels.itemFocused - 1)
-  if choice = 3 then returnFromLivePlayback()
+  if choice = 1 then showPairing()
+end sub
+sub showLivePlaybackControls()
+  hideChannelBanner()
+  m.liveControls.visible = true
+  m.bannerTimer.control = "stop"
+  refreshLiveControls()
+  m.liveControlButtons[0].SetFocus(true)
+  m.liveControlsTimer.control = "start"
+end sub
+sub refreshLiveControls()
+  if m.liveItem = invalid then hideLiveControls() : return
+  feature = guideFeature(m.liveItem)
+  m.top.findNode("liveChannel").text = "LIVE NOW  ·  CH " + m.liveItem.shortDescriptionLine1 + "  ·  " + m.liveItem.title
+  m.top.findNode("liveTitle").text = feature.title
+  m.top.findNode("liveProgress").width = 1000 * feature.fraction
+  m.top.findNode("liveNext").text = ""
+  now = CreateObject("roDateTime").AsSeconds()
+  for each program in m.liveItem.programs
+    if program.type <> "interstitial" and program.start_epoch_ms <> invalid and program.start_epoch_ms / 1000# > now
+      m.top.findNode("liveNext").text = "UP NEXT  ·  " + program.title
+      exit for
+    end if
+  end for
+  quality = "HQ"
+  if m.qualityKbps = 1000 then quality = "Balanced"
+  if m.qualityKbps = 400 then quality = "Data Saver"
+  m.liveControlButtons[0].text = "Quality · " + quality
+end sub
+sub hideLiveControls()
+  m.liveControls.visible = false
+  m.liveControlsTimer.control = "stop"
+end sub
+sub liveChannelUp()
+  stepLiveChannel(1)
+end sub
+sub liveChannelDown()
+  stepLiveChannel(-1)
+end sub
+sub stepLiveChannel(direction as integer)
+  if m.liveItem = invalid or m.channels.content = invalid then return
+  keepControls = m.liveControls.visible
+  index = 0
+  for position = 0 to m.channels.content.GetChildCount() - 1
+    if m.channels.content.GetChild(position).url = m.liveItem.url then index = position : exit for
+  end for
+  playChannel(index + direction)
+  if keepControls
+    refreshLiveControls()
+    button = 1
+    if direction < 0 then button = 2
+    m.liveControlButtons[button].SetFocus(true)
+  end if
 end sub
 sub returnFromLivePlayback()
+  hideLiveControls()
   releaseLiveViewer()
   finishDiagnosticStall()
   m.liveItem = invalid
@@ -281,9 +607,15 @@ sub playbackQualitySelected()
   if m.top.dialog = invalid then return
   choice = m.top.dialog.buttonSelected
   m.top.dialog = invalid
-  if choice < 0 or choice > 2 then return
+  if choice < 0 or choice > 2
+    if m.liveControls.visible then m.liveControlButtons[0].SetFocus(true)
+    return
+  end if
   picks = [0, 1000, 400]
-  if m.qualityKbps = picks[choice] then return
+  if m.qualityKbps = picks[choice]
+    if m.liveControls.visible then m.liveControlButtons[0].SetFocus(true)
+    return
+  end if
   m.qualityKbps = picks[choice]
   registry = CreateObject("roRegistrySection", "ChannelForge")
   registry.Write("quality_kbps", m.qualityKbps.ToStr())
@@ -303,7 +635,7 @@ sub focusSystemButton()
 end sub
 sub showDiagnostics()
   playMenuSound()
-  panel = CreateObject("roSGNode", "Dialog")
+  panel = viewerDialog()
   panel.title = "Playback diagnostics"
   panel.message = "Player state: " + m.video.state + Chr(10) + "Live retries: " + m.liveRetries.ToStr()
   if m.movieRetries <> invalid then panel.message = panel.message + Chr(10) + "Movie retries: " + m.movieRetries.ToStr()
@@ -314,7 +646,7 @@ sub showDiagnostics()
   end if
   panel.buttons = ["Close"]
   panel.observeField("buttonSelected", "dismissDiagnostics")
-  m.top.dialog = panel
+  presentDialog(panel)
 end sub
 sub resetPlaybackDiagnostics(kind as string)
   m.viewerLease = ""
@@ -377,6 +709,7 @@ function resumePositionFor(studioId as string, movieKey as string) as dynamic
   return movieResumePosition(CreateObject("roRegistrySection", "ChannelForgePlayheads"), key, savedMovies())
 end function
 sub showContinueWatching()
+  activateNavigation(3)
   cancelDeepLink()
   completeAppLaunch()
   m.home.visible = false
@@ -401,7 +734,7 @@ sub showContinueWatching()
     m.continueMovies.SetFocus(true)
   else
     label.text = "No unfinished movies yet. Press Back to return home."
-    m.continuePage.SetFocus(true)
+    m.top.findNode("continueBrowse").SetFocus(true)
   end if
 end sub
 sub resumeFromHome()
@@ -432,13 +765,18 @@ sub updateGuideArtwork()
   channel = m.channels.content.GetChild(index)
   feature = guideFeature(channel)
   m.top.findNode("programTitle").text = feature.title
-  m.top.findNode("programChannel").text = "CH " + channel.shortDescriptionLine1 + "  •  " + channel.title
-  m.top.findNode("programProgress").width = feature.fraction * 510
+  source = channel.title
+  if channel.sourceStudioName <> invalid and channel.sourceStudioName <> "" then source = channel.sourceStudioName
+  caption = source + "  •  CH " + channel.shortDescriptionLine1
+  if channel.channelRating <> invalid and channel.channelRating <> "" then caption += "  •  " + channel.channelRating
+  m.top.findNode("programChannel").text = caption
+  m.top.findNode("programProgress").width = feature.fraction * 875
   if m.programArt.uri <> feature.artwork then m.programArt.uri = feature.artwork
 end sub
 function guideFeature(channel as object) as object
   result = {title: channel.title, artwork: channel.hdPosterUrl, fraction: 0.0}
   now = CreateObject("roDateTime").AsSeconds()
+  if m.guide.visible and not m.home.visible and channel.guideMoment <> invalid then now = channel.guideMoment
   for each program in channel.programs
     if program.type <> "interstitial" and program.start_epoch_ms <> invalid and program.stop_epoch_ms <> invalid
       start = program.start_epoch_ms / 1000# : finish = program.stop_epoch_ms / 1000#
@@ -467,15 +805,18 @@ sub updateHomeFeature()
       item.hdPosterUrl = row.poster
       item.streamFormat = "hls"
       item.shortDescriptionLine1 = "Resume at " + movieTimeLabel(row.position)
-      if resumes.GetChildCount() >= 4 then exit for
+      if resumes.GetChildCount() >= 3 then exit for
     end if
   end for
   m.homeResumes.content = resumes
   m.homeResumes.visible = resumes.GetChildCount() > 0
+  m.homeContinue.visible = m.homeResumes.visible
   m.top.findNode("homeResumeHeading").visible = m.homeResumes.visible
+  m.top.findNode("homeResumeAccent").visible = m.homeResumes.visible
   root = m.channels.content
   hasChannel = root <> invalid and root.GetChildCount() > 0
   m.homeWatch.visible = hasChannel
+  m.homeAllChannels.visible = hasChannel
   previews = CreateObject("roSGNode", "ContentNode")
   if hasChannel
     last = root.GetChildCount() - 1
@@ -486,7 +827,10 @@ sub updateHomeFeature()
       item = previews.CreateChild("ContentNode")
       item.title = channel.title
       item.hdPosterUrl = display.artwork
-      item.shortDescriptionLine1 = display.title
+      caption = display.title
+      episode = Instr(1, caption, " · ")
+      if episode > 1 then caption = Left(caption, episode - 1)
+      item.shortDescriptionLine1 = caption
       item.AddFields({progress: display.fraction})
     end for
   end if
@@ -494,16 +838,21 @@ sub updateHomeFeature()
   if hasChannel
     channel = root.GetChild(0)
     feature = guideFeature(channel)
-    m.top.findNode("homeEyebrow").text = "● LIVE NOW"
-    m.top.findNode("homeTitle").text = feature.title
-    m.top.findNode("homeCaption").text = "CH " + channel.shortDescriptionLine1 + "  •  " + channel.title
-    if feature.artwork = "" then feature.artwork = "pkg:/images/channel-forge-tv.png"
+    m.top.findNode("homeEyebrow").text = "LIVE NOW"
+    title = feature.title
+    episode = Instr(1, title, " · ")
+    if episode > 1 then title = Left(title, episode - 1)
+    m.top.findNode("homeTitle").text = title
+    m.top.findNode("homeProgress").width = 780 * feature.fraction
+    m.top.findNode("homeCaption").text = channel.title + "  •  CH " + channel.shortDescriptionLine1
+    if feature.artwork = "" then feature.artwork = "pkg:/images/channel-forge-viewer.png"
     m.top.findNode("homeArt").uri = feature.artwork
+    m.top.findNode("homeArt").loadDisplayMode = "scaleToZoom"
   else
-    m.top.findNode("homeEyebrow").text = "WELCOME TO CHANNELFORGE TV"
-    m.top.findNode("homeTitle").text = "Live channels. One community dial."
-    m.top.findNode("homeCaption").text = "Watch community live channels and explore shared movies."
-    m.top.findNode("homeArt").uri = "pkg:/images/channel-forge-tv.png"
+    m.top.findNode("homeEyebrow").text = "LIVE TV"
+    m.top.findNode("homeTitle").text = "Loading channels…"
+    m.top.findNode("homeCaption").text = "Connecting to creator Studios"
+    m.top.findNode("homeArt").uri = ""
   end if
 end sub
 sub requestCatalog()
@@ -524,15 +873,22 @@ sub catalogLoaded(event as object)
   root = event.GetData()
   if m.pairBase <> "" then addPaired(root, m.pairBase)
   m.creators.content = root
+  renderStudioChips()
   if m.deepLink <> invalid
     if m.deepLink.phase <> "directory" then return
     if openLinkedStudio(root) then return
     showHome()
   end if
   selected = -1
+  wantedStudio = ""
+  if not m.guide.visible and m.liveItem <> invalid and m.liveItem.sourceStudioId <> invalid then wantedStudio = m.liveItem.sourceStudioId
   for index = 0 to root.GetChildCount() - 1
     creator = root.GetChild(index)
-    if (m.creatorId <> "" and creator.studioId = m.creatorId) or creator.url = m.creatorUrl then selected = index
+    if wantedStudio <> ""
+      if studioKey(creator) = wantedStudio then selected = index
+    else if (m.creatorId <> "" and creator.studioId = m.creatorId) or creator.url = m.creatorUrl
+      selected = index
+    end if
   end for
   if selected < 0 and not m.guide.visible then closeRemovedStudio()
   if root.GetChildCount() > 0
@@ -540,6 +896,7 @@ sub catalogLoaded(event as object)
     m.creators.jumpToItem = selected
     if m.guide.visible
       loadCreator(selected)
+      collectOtherStudioGuides(selected)
     else if m.resolvingMovie and m.activeMovie <> invalid and not m.ejectingMovie
       m.resolvingMovie = false
       refreshMovieAddress(m.activeMovie, m.movieStudioId)
@@ -596,6 +953,7 @@ sub clearStudio()
   m.moreMovies.visible = false
 end sub
 sub closeRemovedStudio()
+  hideLiveControls()
   releaseLiveViewer()
   finishDiagnosticStall()
   m.liveItem = invalid
@@ -622,7 +980,7 @@ sub showPairing()
   dialog.message = "Normally public studios appear automatically. Enter a Creator HTTPS URL only when direct recovery is needed."
   dialog.buttons = ["PAIR", "CANCEL"]
   dialog.observeField("buttonSelected", "pairingSelected")
-  m.top.dialog = dialog
+  presentDialog(dialog)
 end sub
 sub pairingSelected()
   dialog = m.top.dialog
@@ -657,7 +1015,7 @@ sub connectPaired(base as string)
   m.creators.content = root
   m.creators.jumpToItem = index
   m.home.visible = false
-  m.creators.SetFocus(true)
+  m.studioPicker.SetFocus(true)
   loadCreator(index)
 end sub
 function addPaired(root as object, base as string) as integer
@@ -689,6 +1047,7 @@ sub loadCreator(index as integer)
   m.creatorUrl = creator.url
   m.status.text = "Loading " + creator.title + "…"
   task = CreateObject("roSGNode", "PlaylistTask") : task.url = creator.url
+  task.sourceStudio = creator
   m.guideStatusUrl = ""
   if creator.statusUrl <> invalid and creator.statusUrl <> ""
     task.fallbackUrl = creator.url
@@ -703,9 +1062,11 @@ sub loadCreator(index as integer)
   if switched or m.vault.content = invalid
     m.selectedMovie = invalid
     m.top.findNode("movieDetails").visible = false
+    m.top.findNode("movieEmpty").visible = true
     m.moreMovies.visible = false
     cancelContentTask(m.vaultTask)
     vaultTask = CreateObject("roSGNode", "VaultTask") : vaultTask.url = creator.shortDescriptionLine2 : vaultTask.observeField("content", "vaultLoaded")
+    vaultTask.filters = m.movieFilters
     m.vaultTask = vaultTask
     vaultTask.control = "run"
   end if
@@ -730,7 +1091,7 @@ sub homeVaultLoaded(event as object)
   for each item in content.GetChildren(-1, 0)
     hasDates = hasDates and item.hasAddedDate
   end for
-  if hasDates then m.top.findNode("homeRewindHeading").text = "RECENTLY ADDED TO REWIND"
+  if hasDates then m.top.findNode("homeRewindHeading").text = "Recently Added to Rewind"
   m.homeMovies.content = content
 end sub
 sub vaultLoaded(event as object)
@@ -739,6 +1100,17 @@ sub vaultLoaded(event as object)
     m.moreMovies.text = "RETRY MOVIES"
     m.moreMovies.visible = true
     return
+  end if
+  if m.vaultTask.offset = 0
+    m.movieGenres = m.vaultTask.genres
+    m.movieRatings = m.vaultTask.ratings
+    m.status.text = m.vaultTask.total.ToStr() + " movies"
+    genre = "All genres"
+    rating = "All ratings"
+    if m.movieFilters.genre <> "" then genre = m.movieFilters.genre
+    if m.movieFilters.rating <> "" then rating = m.movieFilters.rating
+    m.top.findNode("movieGenre").text = genre
+    m.top.findNode("movieRating").text = rating
   end if
   if m.vaultTask.offset = 0 or m.vault.content = invalid
     m.vault.content = m.vaultTask.content
@@ -777,19 +1149,90 @@ sub loadMoreMovies()
   m.moreMovies.visible = false
   task = CreateObject("roSGNode", "VaultTask")
   task.url = m.vaultTask.url
+  task.filters = m.movieFilters
   cancelContentTask(m.vaultTask)
   task.offset = offset
   task.observeField("content", "vaultLoaded")
   m.vaultTask = task
   task.control = "run"
 end sub
+sub movieDecadeSelected(event as object)
+  values = ["", "60s", "70s", "80s", "90s", "2000s", "recent"]
+  index = Int(Val(Mid(event.GetRoSGNode().id, 12)))
+  m.movieFilters.decade = values[index]
+  reloadMovieFilters()
+end sub
+sub searchMovies()
+  panel = CreateObject("roSGNode", "KeyboardDialog")
+  panel.title = "Search movies"
+  panel.text = m.movieFilters.q
+  panel.buttons = ["Search", "Clear", "Cancel"]
+  panel.observeField("buttonSelected", "movieSearchSelected")
+  presentDialog(panel)
+end sub
+sub movieSearchSelected()
+  if m.top.dialog = invalid then return
+  choice = m.top.dialog.buttonSelected
+  value = m.top.dialog.text.Trim()
+  m.top.dialog = invalid
+  if choice = 2 then return
+  m.movieFilters.q = ""
+  if choice = 0 then m.movieFilters.q = Left(value, 240)
+  reloadMovieFilters()
+end sub
+sub chooseMovieGenre()
+  chooseMovieMetadata("genre")
+end sub
+sub chooseMovieRating()
+  chooseMovieMetadata("rating")
+end sub
+sub chooseMovieMetadata(kind as string)
+  if m.vaultTask = invalid then return
+  m.movieFilterKind = kind
+  options = m.movieGenres
+  title = "All genres"
+  if kind = "rating" then options = m.movieRatings : title = "All ratings"
+  if options = invalid then options = []
+  m.movieMetadataChoices = [""]
+  buttons = [title]
+  for each value in options
+    m.movieMetadataChoices.Push(value)
+    buttons.Push(value)
+  end for
+  buttons.Push("Cancel")
+  panel = viewerDialog()
+  panel.title = title
+  panel.buttons = buttons
+  panel.observeField("buttonSelected", "movieMetadataSelected")
+  presentDialog(panel)
+end sub
+sub movieMetadataSelected()
+  if m.top.dialog = invalid then return
+  choice = m.top.dialog.buttonSelected
+  m.top.dialog = invalid
+  if choice >= m.movieMetadataChoices.Count() then return
+  m.movieFilters[m.movieFilterKind] = m.movieMetadataChoices[choice]
+  reloadMovieFilters()
+end sub
+sub reloadMovieFilters()
+  if m.vaultTask = invalid then return
+  task = CreateObject("roSGNode", "VaultTask")
+  task.url = m.vaultTask.url
+  task.filters = m.movieFilters
+  task.observeField("content", "vaultLoaded")
+  cancelContentTask(m.vaultTask)
+  m.vaultTask = task
+  m.selectedMovie = invalid
+  m.top.findNode("movieDetails").visible = false
+  m.moreMovies.visible = false
+  m.status.text = "Finding movies…"
+  task.control = "run"
+end sub
 sub playlistLoaded(event as object)
   if not currentTask(event, m.playlistTask) then return
   m.lastGuideUrl = m.creatorUrl
   firstGuide = m.channels.content = invalid
-  m.channels.content = m.playlistTask.content
-  m.guideRows = m.channels.content.GetChildren(-1, 0)
-  if m.sortByRating then applyGuideSort()
+  storeStudioGuide(m.playlistTask)
   if m.homeWatch <> invalid then updateHomeFeature()
   m.status.text = m.playlistTask.content.GetChildCount().ToStr() + " channels ready"
   if m.catalogTask <> invalid and m.catalogTask.stale then m.status.text += " • Directory incomplete"
@@ -797,6 +1240,72 @@ sub playlistLoaded(event as object)
   if firstGuide and m.playlistTask.content.GetChildCount() > 0 and m.guide.visible and not m.home.visible and not m.continuePage.visible and not m.vault.HasFocus() and not m.insertMovie.HasFocus() and not m.moreMovies.HasFocus() then m.channels.SetFocus(true)
   updateGuideArtwork()
   playLinkedChannel()
+end sub
+function studioKey(creator as object) as string
+  if creator.studioId <> invalid and creator.studioId <> "" then return creator.studioId
+  return creator.url
+end function
+sub collectOtherStudioGuides(selected as integer)
+  for each task in m.additionalGuideTasks
+    cancelContentTask(task)
+  end for
+  m.additionalGuideTasks = []
+  m.guideQueue = []
+  m.guideQueueNext = 0
+  m.guideLoadsActive = 0
+  for index = 0 to m.creators.content.GetChildCount() - 1
+    if index <> selected then m.guideQueue.Push(m.creators.content.GetChild(index))
+  end for
+  pumpStudioGuides()
+end sub
+sub pumpStudioGuides()
+  while m.guideLoadsActive < 3 and m.guideQueueNext < m.guideQueue.Count()
+    creator = m.guideQueue[m.guideQueueNext]
+    m.guideQueueNext++
+    task = CreateObject("roSGNode", "PlaylistTask")
+    task.sourceStudio = creator
+    task.url = creator.url
+    if creator.statusUrl <> invalid and creator.statusUrl <> ""
+      task.fallbackUrl = creator.url
+      task.url = creator.statusUrl + "?guide=extended"
+      task.onlineCatalog = true
+    end if
+    task.observeField("content", "additionalGuideLoaded")
+    m.additionalGuideTasks.Push(task)
+    m.guideLoadsActive++
+    task.control = "run"
+  end while
+end sub
+sub additionalGuideLoaded(event as object)
+  task = event.GetRoSGNode()
+  accepted = false
+  for each pending in m.additionalGuideTasks
+    if task.IsSameNode(pending) then accepted = true : exit for
+  end for
+  if not accepted then return
+  task.unobserveField("content")
+  storeStudioGuide(task)
+  m.guideLoadsActive--
+  pumpStudioGuides()
+end sub
+sub storeStudioGuide(task as object)
+  if task.sourceStudio = invalid or task.content = invalid then return
+  creator = task.sourceStudio
+  m.studioGuides[studioKey(creator)] = {creator: creator, content: task.content}
+  m.guideRows = []
+  for each source in m.creators.content.GetChildren(-1, 0)
+    snapshot = m.studioGuides[studioKey(source)]
+    if snapshot <> invalid
+      for each channel in snapshot.content.GetChildren(-1, 0)
+        item = channel.Clone(true)
+        item.AddFields({sourceStudioId: studioKey(source), sourceStudioName: source.title, sourceStatusUrl: source.statusUrl})
+        m.guideRows.Push(item)
+      end for
+    end if
+  end for
+  if m.channels.content = invalid then m.channels.content = CreateObject("roSGNode", "ContentNode")
+  applyGuideSort()
+  updateHomeFeature()
 end sub
 sub toggleGuideSort()
   m.sortByRating = not m.sortByRating
@@ -806,7 +1315,7 @@ sub toggleGuideSort()
 end sub
 sub applyGuideSort()
   root = m.channels.content
-  if root = invalid or m.guideRows = invalid or m.guideRows.Count() < 2 then return
+  if root = invalid or m.guideRows = invalid then return
   ordered = []
   if m.sortByRating
     for rank = 1 to 10
@@ -817,9 +1326,33 @@ sub applyGuideSort()
   else
     ordered = m.guideRows
   end if
+  filtered = []
+  moment = CreateObject("roDateTime").AsSeconds()
+  if m.scheduleHour <> invalid then moment += m.scheduleHour * 3600
+  for each channel in ordered
+    matches = m.guideSearch = "" or Instr(1, LCase(channel.title), m.guideSearch) > 0
+    if not matches and channel.programs <> invalid
+      for each program in channel.programs
+        if program.title <> invalid and Instr(1, LCase(program.title), m.guideSearch) > 0 then matches = true : exit for
+      end for
+    end if
+    if m.guideStudioFilter <> "" and channel.sourceStudioId <> m.guideStudioFilter then matches = false
+    if matches
+      item = channel.Clone(true)
+      item.AddFields({guideMoment: moment})
+      filtered.Push(item)
+    end if
+  end for
+  focusedUrl = ""
+  previous = root.GetChild(m.channels.itemFocused)
+  if previous <> invalid then focusedUrl = previous.url
   root.RemoveChildrenIndex(root.GetChildCount(), 0)
-  root.AppendChildren(ordered)
-  m.channels.jumpToItem = 0
+  root.AppendChildren(filtered)
+  target = 0
+  for index = 0 to root.GetChildCount() - 1
+    if root.GetChild(index).url = focusedUrl then target = index : exit for
+  end for
+  m.channels.jumpToItem = target
   updateGuideArtwork()
 end sub
 sub vaultSelected()
@@ -834,7 +1367,9 @@ sub revealMovie(item as object)
   m.selectedMovie = item
   m.top.findNode("movieTitle").text = item.title
   m.top.findNode("moviePoster").uri = item.hdPosterUrl
+  m.top.findNode("movieSummary").text = item.description
   m.top.findNode("movieDetails").visible = true
+  m.top.findNode("movieEmpty").visible = false
   m.insertMovie.SetFocus(true)
 end sub
 sub insertSelectedMovie()
@@ -861,6 +1396,8 @@ end sub
 sub startCinemaMovie(item as object, position as float, studioId as string, direct as boolean)
   releaseLiveViewer()
   resetPlaybackDiagnostics("movie")
+  hideLiveControls()
+  m.video.enableUI = true
   m.activeMovie = item
   m.moviePosition = position
   m.bookmarkCheckpoint = CreateObject("roTimespan")
@@ -957,7 +1494,7 @@ sub updateLoaded()
   showUpdateDialog(m.updateTask.releaseTag, m.updateTask.notes, m.updateTask.result)
 end sub
 sub showUpdateDialog(releaseTag as string, notes as string, status as string)
-  dialog = CreateObject("roSGNode", "Dialog")
+  dialog = viewerDialog()
   dialog.title = "What's new in " + releaseTag
   if releaseTag = ""
     dialog.title = "Roku updates"
@@ -966,7 +1503,7 @@ sub showUpdateDialog(releaseTag as string, notes as string, status as string)
   dialog.message = status + notes
   dialog.buttons = ["DONE"]
   dialog.observeField("buttonSelected", "dismissUpdateNotes")
-  m.top.dialog = dialog
+  presentDialog(dialog)
 end sub
 sub dismissUpdateNotes()
   if m.top.dialog <> invalid then m.top.dialog.close = true
@@ -997,14 +1534,17 @@ sub playChannel(index as integer)
   m.liveRetryTimer.control = "stop"
   releaseLiveViewer()
   resetPlaybackDiagnostics("live")
+  m.video.enableUI = false
   m.liveItem = item
+  m.liveTuneAt = CreateObject("roTimespan")
+  if item.sourceStatusUrl <> invalid and item.sourceStatusUrl <> "" then m.guideStatusUrl = item.sourceStatusUrl + "?guide=brief"
   m.checkingOffline = false
   m.liveRetries = 0
   m.skipPreferredRelay = false
   m.liveProgramStop = 0
   updateLiveProgramStop()
   showBuffering("CONNECTING TO THE STUDIO", item.title)
-  m.video.content = playbackContent(item, false, item.continuous = true) : m.video.visible = true : m.video.control = "play" : m.guide.visible = false : m.video.SetFocus(true)
+  m.video.content = playbackContent(item, false, item.continuous = true) : m.video.visible = true : m.video.control = "play" : m.guide.visible = false : m.top.SetFocus(true)
   startPlaybackDeadline()
   showChannelBanner(item)
 end sub
@@ -1074,7 +1614,9 @@ end sub
 sub checkPlaybackProgress()
   if m.guide.visible or m.ejectingMovie or m.lastProgress = invalid then return
   if m.diagnosticClock <> invalid
-    m.top.alphaHealth = {kind:m.diagnosticKind, delivery_path:m.diagnosticPath, stalls:m.diagnosticStalls,
+    retries = m.liveRetries
+    if m.diagnosticKind = "movie" then retries = m.movieRetries
+    m.top.alphaHealth = {retries: retries, width: m.displayWidth, height: m.displayHeight, sdk: m.osMajor, kind:m.diagnosticKind, delivery_path:m.diagnosticPath, stalls:m.diagnosticStalls,
       stall_ms:diagnosticStallTime(), first_progress_ms:m.diagnosticFirst}
   end if
   if m.lastProgress.TotalSeconds() >= 20
@@ -1261,35 +1803,12 @@ sub hideChannelBanner()
   m.top.findNode("bannerBg").visible = false
 end sub
 sub showChannelBanner(item as object)
-  message = "CH " + item.shortDescriptionLine1 + "   " + item.title
-  if item.programs <> invalid and item.programs.Count() > 0
-    now = CreateObject("roDateTime").AsSeconds()
-    for index = 0 to item.programs.Count() - 1
-      program = item.programs[index]
-      if program.start_epoch_ms = invalid or program.stop_epoch_ms = invalid
-        startsAt = CreateObject("roDateTime") : startsAt.FromISO8601String(program.start)
-        endsAt = CreateObject("roDateTime") : endsAt.FromISO8601String(program.stop)
-        onNow = startsAt.AsSeconds() <= now and endsAt.AsSeconds() > now
-      else
-        onNow = program.start_epoch_ms / 1000# <= now and program.stop_epoch_ms / 1000# > now
-      end if
-      if onNow
-        message = message + chr(10) + "NOW  " + program.title
-        if index + 1 < item.programs.Count()
-          message = message + chr(10) + "COMING UP NEXT  " + item.programs[index + 1].title
-        end if
-        exit for
-      end if
-    end for
+  ' Keep one playback surface. The old timed information banner had no actions.
+  if m.liveControls.visible
+    refreshLiveControls()
+  else
+    showLivePlaybackControls()
   end if
-  m.top.findNode("banner").text = message
-  m.top.findNode("banner").visible = true
-  logo = m.top.findNode("bannerLogo")
-  logo.uri = item.hdPosterUrl
-  logo.visible = item.hdPosterUrl <> ""
-  m.top.findNode("bannerBg").visible = true
-  m.bannerTimer.control = "stop"
-  m.bannerTimer.control = "start"
 end sub
 sub updateLiveProgramStop()
   previousStop = m.liveProgramStop
@@ -1356,6 +1875,9 @@ sub onAirGuideLoaded(event as object)
         return
       end if
       if m.checkingOffline then return
+      if m.liveItem.sourceStudioId <> invalid
+        channel.AddFields({sourceStudioId: m.liveItem.sourceStudioId, sourceStudioName: m.liveItem.sourceStudioName, sourceStatusUrl: m.liveItem.sourceStatusUrl})
+      end if
       m.liveItem = channel
       updateLiveProgramStop()
       if resolving then restartLive()
@@ -1370,6 +1892,7 @@ sub onAirGuideLoaded(event as object)
   end if
 end sub
 sub channelOffline()
+  hideLiveControls()
   clearPlaybackDeadline()
   m.retryPending = false
   m.liveRetryTimer.control = "stop"
@@ -1464,9 +1987,68 @@ sub configureHls(item as object, recovering as boolean, live as boolean)
 end sub
 function onKeyEvent(key as string, press as boolean) as boolean
   if not press then return false
+  if m.top.dialog <> invalid then return false
   if m.drawer <> invalid and m.drawer.visible
     if key = "back" or key = "left" then toggleDrawer() : return true
     return false
+  end if
+  if m.guide.visible and m.favoritesPage.visible
+    if key = "back" then showHome() : return true
+    if m.sideItems.HasFocus()
+      if key = "right"
+        if m.favoriteChannels.content <> invalid and m.favoriteChannels.content.GetChildCount() > 0 then m.favoriteChannels.SetFocus(true) else m.top.findNode("favoritesBrowse").SetFocus(true)
+        return true
+      end if
+      return false
+    end if
+    if key = "left" and m.favoriteChannels.HasFocus() and m.favoriteChannels.itemFocused MOD 3 = 0 then m.sideItems.SetFocus(true) : return true
+    if key = "down" and m.favoriteChannels.HasFocus() then m.top.findNode("favoritesBrowse").SetFocus(true) : return true
+    if key = "left" and m.top.findNode("favoritesBrowse").HasFocus() then m.sideItems.SetFocus(true) : return true
+    if key = "up" and m.top.findNode("favoritesBrowse").HasFocus() and m.favoriteChannels.content <> invalid and m.favoriteChannels.content.GetChildCount() > 0 then m.favoriteChannels.SetFocus(true) : return true
+    return false
+  end if
+  if m.liveControls.visible
+    if key = "back" then hideLiveControls() : m.top.SetFocus(true) : return true
+    for index = 0 to m.liveControlButtons.Count() - 1
+      if m.liveControlButtons[index].HasFocus()
+        if key = "left" and index > 0 then m.liveControlButtons[index - 1].SetFocus(true) : return true
+        if key = "right" and index < m.liveControlButtons.Count() - 1 then m.liveControlButtons[index + 1].SetFocus(true) : return true
+      end if
+    end for
+    return false
+  end if
+  if m.systemPage.visible
+    if key = "options" then showAdvancedSystem() : return true
+    if key = "back" then showHome() : return true
+    if m.sideItems.HasFocus()
+      if key = "right" then m.systemButtons[0].SetFocus(true) : return true
+      return false
+    end if
+    for index = 0 to m.systemButtons.Count() - 1
+      if m.systemButtons[index].HasFocus()
+        if key = "left" then m.sideItems.SetFocus(true) : return true
+        if key = "up" and index > 0 then m.systemButtons[index - 1].SetFocus(true) : return true
+        if key = "down" and index < m.systemButtons.Count() - 1 then m.systemButtons[index + 1].SetFocus(true) : return true
+      end if
+    end for
+    return false
+  end if
+  if m.guide.visible and m.sideItems.HasFocus()
+    if key = "right"
+      focusPageContent()
+      return true
+    end if
+    if key = "up" and m.sideItems.itemFocused = 0 then m.homeMenu.SetFocus(true) : return true
+    return false
+  end if
+  if m.home.visible and key = "left" and (m.homeWatch.HasFocus() or (m.homeLive.HasFocus() and not m.homeWatch.visible))
+    m.sideItems.SetFocus(true)
+    return true
+  end if
+  if m.home.visible and key = "back" then toggleDrawer() : return true
+  if m.continuePage.visible and key = "left" and m.continueMovies.HasFocus() and m.continueMovies.itemFocused MOD 3 = 0
+    m.sideItems.SetFocus(true)
+    return true
   end if
   if key = "back" and m.deepLink <> invalid then showHome() : return true
   if m.home <> invalid and m.home.visible
@@ -1478,6 +2060,13 @@ function onKeyEvent(key as string, press as boolean) as boolean
     if key = "right" and m.homeWatch.HasFocus() then m.homeLive.SetFocus(true) : return true
     if key = "up" and (m.homeWatch.HasFocus() or m.homeLive.HasFocus()) then m.homeMenu.SetFocus(true) : return true
     if key = "down" and (m.homeMenu.HasFocus() or m.updates.HasFocus()) then m.homeLive.SetFocus(true) : return true
+    if key = "left" and ((m.homeChannels.HasFocus() and m.homeChannels.itemFocused = 0) or (m.homeMovies.HasFocus() and m.homeMovies.itemFocused = 0) or (m.homeResumes.HasFocus() and m.homeResumes.itemFocused = 0)) then m.sideItems.SetFocus(true) : return true
+    if key = "right" and m.homeChannels.HasFocus() and m.homeChannels.itemFocused = m.homeChannels.content.GetChildCount() - 1 then m.homeAllChannels.SetFocus(true) : return true
+    if m.homeAllChannels.HasFocus()
+      if key = "left" then m.homeChannels.SetFocus(true) : return true
+      if key = "up" then m.homeLive.SetFocus(true) : return true
+      if key = "down" then m.homeMovies.SetFocus(true) : return true
+    end if
     if key = "up" and m.homeChannels.HasFocus() then m.homeLive.SetFocus(true) : return true
     if key = "down" and (m.homeWatch.HasFocus() or m.homeLive.HasFocus() or m.homeChannels.HasFocus())
       if hasChannels and not m.homeChannels.HasFocus()
@@ -1496,7 +2085,8 @@ function onKeyEvent(key as string, press as boolean) as boolean
       return true
     end if
     if key = "down" and (m.homeMovies.HasFocus() or m.homeCinema.HasFocus())
-      if m.homeResumes.visible then m.homeResumes.SetFocus(true) else m.homeContinue.SetFocus(true)
+      if m.homeResumes.visible then m.homeResumes.SetFocus(true)
+      return true
       return true
     end if
     if key = "up" and (m.homeResumes.HasFocus() or m.homeContinue.HasFocus())
@@ -1509,10 +2099,11 @@ function onKeyEvent(key as string, press as boolean) as boolean
   end if
   if m.guide.visible and m.continuePage.visible
     if key = "back" then showHome() : return true
-    if key = "up" and m.homeMenu.HasFocus() = false and m.continueMovies.itemFocused <= 0 then m.homeMenu.SetFocus(true) : return true
+    if key = "up" and m.continueMovies.HasFocus() and m.continueMovies.itemFocused <= 0 then m.homeMenu.SetFocus(true) : return true
+    if key = "left" and m.top.findNode("continueBrowse").HasFocus() then m.sideItems.SetFocus(true) : return true
     if key = "right" and m.homeMenu.HasFocus() then m.updates.SetFocus(true) : return true
     if key = "left" and m.updates.HasFocus() then m.homeMenu.SetFocus(true) : return true
-    if key = "down" and m.homeMenu.HasFocus() then m.continueMovies.SetFocus(true) : return true
+    if key = "down" and (m.homeMenu.HasFocus() or m.updates.HasFocus()) then focusPageContent() : return true
     return false
   end if
   if m.guide.visible = false
@@ -1530,6 +2121,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
       return true
     end if
     if key = "OK" and m.liveItem <> invalid
+      if m.liveTuneAt <> invalid and m.liveTuneAt.TotalMilliseconds() < 250 then return true
       showLivePlaybackControls()
       return true
     end if
@@ -1548,33 +2140,140 @@ function onKeyEvent(key as string, press as boolean) as boolean
     end if
   end if
   if key = "back" and m.guide.visible and m.home <> invalid then showHome() : return true
-  if m.guide.visible and m.libraryPresentation <> invalid and m.libraryPresentation.visible
-    if key = "right" and m.homeMenu.HasFocus() then m.updates.SetFocus(true) : return true
-    if key = "left" and m.updates.HasFocus() then m.homeMenu.SetFocus(true) : return true
-    if key = "down" and m.updates.HasFocus() then m.vault.SetFocus(true) : return true
-    if key = "up" and m.vault.HasFocus() and m.vault.itemFocused <= 0 then m.updates.SetFocus(true) : return true
-    if key = "down" and m.homeMenu.HasFocus() then m.creators.SetFocus(true) : return true
-    if key = "up" and m.creators.HasFocus() and m.creators.itemFocused <= 0 then m.homeMenu.SetFocus(true) : return true
-    if key = "right" and m.creators.HasFocus() then m.vault.SetFocus(true) : return true
-    if key = "left" and m.vault.HasFocus() then m.creators.SetFocus(true) : return true
+  if m.guide.visible
+    if key = "options" and m.channels.HasFocus() then toggleChannelFavorite() : return true
+    if m.livePresentation.visible
+      for index = 0 to m.guideToolbar.Count() - 1
+        if m.guideToolbar[index].HasFocus()
+          if key = "left"
+            if index = 0 then m.sideItems.SetFocus(true) else m.guideToolbar[index - 1].SetFocus(true)
+            return true
+          end if
+          if key = "right" and index < m.guideToolbar.Count() - 1 then m.guideToolbar[index + 1].SetFocus(true) : return true
+          if key = "up" then m.updates.SetFocus(true) : return true
+          if key = "down" then m.studioChips.SetFocus(true) : return true
+        end if
+      end for
+      if m.studioChips.HasFocus()
+        if key = "up" then m.guideToolbar[0].SetFocus(true) : return true
+        if key = "down" then m.channels.SetFocus(true) : return true
+        if key = "left" and m.studioChips.rowItemFocused[1] = 0 then m.sideItems.SetFocus(true) : return true
+      end if
+      if m.channels.HasFocus() and (key = "left" or key = "right")
+        change = 240
+        if key = "left" then change = -240
+        m.guideScrollX += change
+        if m.guideScrollX < 0 then m.guideScrollX = 0 : m.sideItems.SetFocus(true)
+        if m.guideScrollX > 710 then m.guideScrollX = 710
+        m.top.findNode("guideScrollContent").translation = [-m.guideScrollX, 0]
+        return true
+      end if
+    end if
+    header = [m.homeMenu, m.updates]
+    for index = 0 to header.Count() - 1
+      if header[index].HasFocus()
+        if key = "right"
+          for target = index + 1 to header.Count() - 1
+            if header[target].visible then header[target].SetFocus(true) : return true
+          end for
+          return true
+        end if
+        if key = "left"
+          for target = index - 1 to 0 step -1
+            if header[target].visible then header[target].SetFocus(true) : return true
+          end for
+          return true
+        end if
+        if key = "down"
+          focusPageContent()
+          return true
+        end if
+      end if
+    end for
+    if m.libraryPresentation.visible
+      if m.cinemaStudios.HasFocus()
+        if key = "up" then m.updates.SetFocus(true) : return true
+        if key = "down" then m.movieFilterButtons[0].SetFocus(true) : return true
+        if key = "left" and m.cinemaStudios.rowItemFocused[1] = 0 then m.sideItems.SetFocus(true) : return true
+      end if
+      for index = 0 to m.movieFilterButtons.Count() - 1
+        if m.movieFilterButtons[index].HasFocus()
+          if key = "left"
+            if index = 0 then m.sideItems.SetFocus(true) else m.movieFilterButtons[index - 1].SetFocus(true)
+            return true
+          end if
+          if key = "right" and index < m.movieFilterButtons.Count() - 1 then m.movieFilterButtons[index + 1].SetFocus(true) : return true
+          if key = "down" then m.vault.SetFocus(true) : return true
+          if key = "up" then m.cinemaStudios.SetFocus(true) : return true
+        end if
+      end for
+      if key = "left" and m.vault.HasFocus() then m.sideItems.SetFocus(true) : return true
+      if key = "right" and m.vault.HasFocus() and m.selectedMovie <> invalid then m.insertMovie.SetFocus(true) : return true
+      if key = "left" and m.insertMovie.HasFocus() then m.vault.SetFocus(true) : return true
+      if key = "up" and m.vault.HasFocus() and m.vault.itemFocused <= 0 then m.movieFilterButtons[0].SetFocus(true) : return true
+      if key = "up" and m.moreMovies.HasFocus() then m.vault.SetFocus(true) : return true
+      if key = "down" and m.vault.HasFocus() and m.moreMovies.visible and m.vault.content <> invalid
+        if m.vault.itemFocused = m.vault.content.GetChildCount() - 1 then m.moreMovies.SetFocus(true) : return true
+      end if
+    else
+      if key = "left" and m.channels.HasFocus() then toggleDrawer() : return true
+      if key = "up" and m.channels.HasFocus() and m.channels.itemFocused <= 0 then m.guideSort.SetFocus(true) : return true
+    end if
   end if
-  if key = "right" and m.guide.visible and m.homeMenu.HasFocus() then m.guideSchedule.SetFocus(true) : return true
-  if key = "left" and m.guide.visible and m.guideSchedule.HasFocus() then m.homeMenu.SetFocus(true) : return true
-  if key = "right" and m.guide.visible and m.guideSchedule.HasFocus() then m.guideSort.SetFocus(true) : return true
-  if key = "left" and m.guide.visible and m.guideSort.HasFocus() then m.guideSchedule.SetFocus(true) : return true
-  if key = "right" and m.guide.visible and m.guideSort.HasFocus() then m.updates.SetFocus(true) : return true
-  if key = "left" and m.guide.visible and m.updates.HasFocus() then m.guideSort.SetFocus(true) : return true
-  if m.guide.visible and m.insertMovie.HasFocus() and key = "left" then m.vault.SetFocus(true) : return true
-  if key = "right" and m.guide.visible and m.vault.HasFocus() and m.selectedMovie <> invalid then m.insertMovie.SetFocus(true) : return true
-  if m.guide.visible and m.moreMovies.HasFocus() and key = "up" then m.vault.SetFocus(true) : return true
-  if m.guide.visible and m.vault.HasFocus() and key = "down" and m.moreMovies.visible
-    if m.vault.itemFocused = m.vault.content.GetChildCount() - 1 then m.moreMovies.SetFocus(true) : return true
-  end if
-  if key = "left" and m.guide.visible and not m.vault.HasFocus() then m.creators.SetFocus(true) : return true
-  if key = "right" and m.guide.visible and not m.vault.HasFocus() then m.channels.SetFocus(true) : return true
-  if key = "up" and m.guide.visible and m.creators.HasFocus() and m.creators.itemFocused <= 0 then m.homeMenu.SetFocus(true) : return true
-  if key = "up" and m.guide.visible and m.channels.HasFocus() and m.channels.itemFocused <= 0 then m.guideSort.SetFocus(true) : return true
-  if key = "down" and m.guide.visible and (m.updates.HasFocus() or m.guideSort.HasFocus() or m.guideSchedule.HasFocus()) then m.channels.SetFocus(true) : return true
-  if key = "down" and m.guide.visible and m.homeMenu.HasFocus() then m.creators.SetFocus(true) : return true
   return false
 end function
+
+function viewerDialog() as object
+  dialog = CreateObject("roSGNode", "Dialog")
+  dialog.backgroundUri = "pkg:/images/panel.9.png"
+  dialog.titleColor = "0x53efffff"
+  dialog.messageColor = "0xeaf8ffff"
+  titleFont = CreateObject("roSGNode", "Font")
+  titleFont.uri = "pkg:/fonts/Roboto-Bold.ttf"
+  titleFont.size = 34
+  dialog.titleFont = titleFont
+  messageFont = CreateObject("roSGNode", "Font")
+  messageFont.uri = "pkg:/fonts/Roboto-Regular.ttf"
+  messageFont.size = 26
+  dialog.messageFont = messageFont
+  buttons = dialog.buttonGroup
+  buttons.iconUri = ""
+  buttons.focusedIconUri = ""
+  buttons.textColor = "0xb7c8e5ff"
+  buttons.focusedTextColor = "0xffffffff"
+  buttons.focusBitmapUri = "pkg:/images/button-focus.9.png"
+  buttons.focusFootprintBitmapUri = "pkg:/images/button-normal.9.png"
+  buttons.textFont = messageFont
+  buttons.focusedTextFont = messageFont
+  return dialog
+end function
+sub focusPageContent()
+  if m.home.visible
+    if m.homeWatch.visible then m.homeWatch.SetFocus(true) else m.homeLive.SetFocus(true)
+  else if m.systemPage.visible
+    m.systemButtons[0].SetFocus(true)
+  else if m.continuePage.visible
+    if m.continueMovies.content <> invalid and m.continueMovies.content.GetChildCount() > 0 then m.continueMovies.SetFocus(true) else m.top.findNode("continueBrowse").SetFocus(true)
+  else if m.favoritesPage.visible
+    if m.favoriteChannels.content <> invalid and m.favoriteChannels.content.GetChildCount() > 0 then m.favoriteChannels.SetFocus(true) else m.top.findNode("favoritesBrowse").SetFocus(true)
+  else if m.libraryPresentation.visible
+    if m.vault.content <> invalid and m.vault.content.GetChildCount() > 0 then m.vault.SetFocus(true) else m.top.findNode("movieSearch").SetFocus(true)
+  else
+    if m.channels.content <> invalid and m.channels.content.GetChildCount() > 0 then m.channels.SetFocus(true) else m.top.findNode("scanChannels").SetFocus(true)
+  end if
+end sub
+
+sub presentDialog(panel as object)
+  ' Dialog applies its system defaults when attached to the Scene.
+  m.top.dialog = panel
+  buttons = panel.buttonGroup
+  buttons.textColor = "0xb7c8e5ff"
+  buttons.focusedTextColor = "0xffffffff"
+  buttons.focusBitmapUri = "pkg:/images/button-focus.9.png"
+  buttons.focusFootprintBitmapUri = "pkg:/images/button-normal.9.png"
+  buttons.iconUri = ""
+  buttons.focusedIconUri = ""
+  for each button in buttons.GetChildren(-1, 0)
+    if button.Subtype() = "Button" then button.focusedTextColor = "0xffffffff"
+  end for
+end sub

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="StudioChip" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="paint"/>
+    <field id="itemHasFocus" type="boolean" onChange="paint"/>
+  </interface>
+  <script type="text/brightscript" uri="StudioChip.brs"/>
+  <children>
+    <Poster id="background" width="280" height="50" uri="pkg:/images/button-normal.9.png"/>
+    <Label id="title" translation="[12,0]" width="256" height="50" vertAlign="center" color="0xeaf8ffff">
+      <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="26"/>
+    </Label>
+  </children>
+</component>

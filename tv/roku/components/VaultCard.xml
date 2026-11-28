@@ -1,15 +1,20 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <component name="VaultCard" extends="Group">
-  <interface><field id="itemContent" type="node" onChange="changed"/><field id="focusPercent" type="float" onChange="focused"/></interface>
-  <script type="text/brightscript" uri="VaultCard.brs"/>
-  <children>
-    <Rectangle width="550" height="73" translation="[0,2]" color="0x060610ff"/>
-    <Group id="face">
-    <Rectangle id="case" width="550" height="70" color="0xc8a77bff"/>
-    <Rectangle translation="[6,3]" width="541" height="64" color="0x31203bff"/>
-    <Poster id="poster" translation="[13,8]" width="94" height="52" loadDisplayMode="scaleToZoom"/>
-    <Label id="title" translation="[118,9]" width="346" height="53" wrap="true" numLines="2" font="font:SmallBoldSystemFont"/>
-    <Label text="VHS" translation="[476,21]" width="55" height="31" color="0xffb17dff" font="font:SmallBoldSystemFont"/>
-    </Group>
-  </children>
+ <interface><field id="itemContent" type="node" onChange="changed"/><field id="focusPercent" type="float" onChange="focused"/></interface>
+ <script type="text/brightscript" uri="VaultCard.brs"/>
+ <children>
+  <Group id="face">
+   <Poster uri="pkg:/images/cinema-spine.png" width="760" height="84" loadDisplayMode="scaleToFill"/>
+   <Poster id="case" uri="pkg:/images/card-gold.9.png" width="760" height="84"/>
+   <Label text="CF" translation="[16,25]" width="56" height="36" color="0xfce0bcff"><Font role="font" uri="pkg:/fonts/RobotoCondensed-BoldItalic.ttf" size="34"/></Label>
+   <Rectangle translation="[78,12]" width="6" height="60" rotation=".29" color="0x40ccefff"/>
+   <Poster id="poster" translation="[94,10]" width="102" height="64" loadDisplayMode="scaleToZoom"/>
+   <Label id="title" translation="[210,13]" width="378" height="37" numLines="1" color="0xffffffff"><Font role="font" uri="pkg:/fonts/RobotoCondensed-BoldItalic.ttf" size="30"/></Label>
+   <Label text="CHANNELFORGE HOME VIDEO" translation="[210,50]" width="378" height="24" color="0xcfbdd5ff"><Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="18"/></Label>
+   <Rectangle translation="[602,24]" width="73" height="34" color="0x92332fff"/>
+   <Label id="year" translation="[605,26]" width="67" height="30" color="0xffe9d8ff" horizAlign="center"><Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="22"/></Label>
+   <Poster translation="[688,23]" width="56" height="38" uri="pkg:/images/button-normal.9.png"/>
+   <Label text="VHS" translation="[688,25]" width="56" height="34" color="0xf4d3a9ff" horizAlign="center"><Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="20"/></Label>
+  </Group>
+ </children>
 </component>

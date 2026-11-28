@@ -1,149 +1,302 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <component name="MainScene" extends="Scene">
   <interface>
-    <field id="deepLinkRequest" type="assocarray" alwaysNotify="true"/>
-    <field id="alphaHealth" type="assocarray"/>
-    <field id="liveDepartureUrl" type="string"/>
+    <function name="navigatePage" />
+    <field id="deepLinkRequest" type="assocarray" alwaysNotify="true" />
+    <field id="alphaHealth" type="assocarray" />
+    <field id="liveDepartureUrl" type="string" />
   </interface>
-  <script type="text/brightscript" uri="MainScene.brs"/>
-  <script type="text/brightscript" uri="CatalogState.brs"/>
-  <script type="text/brightscript" uri="MovieBookmarks.brs"/>
-  <script type="text/brightscript" uri="DeepLink.brs"/>
+  <script type="text/brightscript" uri="MainScene.brs" />
+  <script type="text/brightscript" uri="CatalogState.brs" />
+  <script type="text/brightscript" uri="MovieBookmarks.brs" />
+  <script type="text/brightscript" uri="DeepLink.brs" />
   <children>
-    <Rectangle width="1920" height="1080" color="0x050a11ff"/>
-    <Video id="video" width="1920" height="1080" visible="false" enableScreenSaverWhilePlaying="false"/>
-    <SoundEffect id="navigationTick" uri="pkg:/sounds/navigation.wav" volume="36"/>
+    <Rectangle width="1920" height="1080" color="0x050a11ff" />
+    <Video id="video" width="1920" height="1080" visible="false" enableScreenSaverWhilePlaying="false" />
+    <SoundEffect id="navigationTick" uri="pkg:/sounds/navigation.wav" volume="36" />
     <Group id="guide">
-      <Rectangle width="1920" height="1080" color="0x061125ff"/>
-      <Rectangle width="1920" height="108" color="0x060b1bff"/>
-      <Rectangle width="1920" height="2" translation="[0,106]" color="0x21edf6ff"/>
-      <Button id="homeMenu" text="☰" translation="[55,25]" width="64" height="54"/>
-      <Poster uri="pkg:/images/channel-forge-tv.png" translation="[146,18]" width="67" height="67" loadDisplayMode="scaleToFit"/>
-      <Label text="ChannelForge TV" translation="[219,29]" width="625" height="48" color="0xf6f8ffff" font="font:MediumBoldSystemFont"/>
-      <Button id="guideSchedule" text="SCHEDULE" translation="[865,28]" width="220" height="58"/>
-      <Button id="guideSort" text="SORT: CHANNEL" translation="[1108,28]" width="320" height="58"/>
-      <Button id="updates" text="SYSTEM" translation="[1450,28]" width="410" height="58"/>
-      <Label id="status" text="Finding creator studios…" translation="[58,111]" width="590" height="35" color="0xa9b7c8ff"/>
-      <MarkupList id="creators" translation="[55,363]" numRows="6" itemComponentName="CreatorCard" itemSize="[570,92]" itemSpacing="[0,10]"/>
+      <Rectangle width="1920" height="1080" color="0x08141eff" />
+      <Rectangle width="1920" height="108" color="0x08141eff" />
+      <Rectangle width="1920" height="2" translation="[0,106]" color="0x21edf6ff" />
+      <ForgeButton id="homeMenu" text="☰" translation="[24,20]" height="66" width="83" />
+      <Poster uri="pkg:/images/channel-forge-viewer.png" translation="[117,24]" width="60" height="60" loadDisplayMode="scaleToFit" />
+      <Label text="ChannelForge" translation="[190,25]" width="490" height="64" color="0xf6f8ffff">
+        <Font role="font" uri="pkg:/fonts/RobotoCondensed-BoldItalic.ttf" size="56" />
+      </Label>
+      <ForgeButton id="guideSchedule" text="Full Guide" translation="[1688,277]" height="50" width="194" />
+      <ForgeButton id="guideSort" text="SORT: CHANNEL" translation="[1382,277]" height="50" width="290" />
+      <ForgeButton id="updates" text="SYSTEM" translation="[1540,20]" height="66" width="355" />
+      <ForgeButton id="studioPicker" text="Studios" translation="[365,337]" height="50" width="300" visible="false" />
+      <Label id="status" text="Finding creator studios…" translation="[48,109]" width="1810" height="30" color="0xa9b7c8ff">
+        <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+      </Label>
+      <MarkupList id="creators" translation="[55,363]" numRows="6" itemComponentName="CreatorCard" itemSize="[570,92]" itemSpacing="[0,10]" visible="false" />
       <Group id="livePresentation">
-        <Group translation="[55,163]">
-          <Rectangle width="570" height="187" color="0x34e7f9ff"/>
-          <Rectangle width="566" height="183" translation="[2,2]" color="0x0b1325ff"/>
-          <Label text="Select a channel from the guide" translation="[24,68]" width="522" height="52" horizAlign="center" color="0xa9b7c8ff"/>
+        <Group translation="[365,113]">
+          <Poster uri="pkg:/images/button-normal.9.png" width="580" height="152" />
+          <Label text="Select a channel from the guide" translation="[24,56]" width="532" height="44" horizAlign="center" color="0xa9b7c8ff">
+            <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+          </Label>
+          <Poster uri="pkg:/images/hero-frame.9.png" width="580" height="152" />
         </Group>
-        <Group translation="[680,135]">
-          <Rectangle width="1180" height="215" color="0x34e7f9ff"/>
-          <Rectangle width="1176" height="211" translation="[2,2]" color="0x151735ff"/>
-          <Poster id="programArt" translation="[605,2]" width="573" height="211" loadDisplayMode="scaleToZoom"/>
-          <Rectangle width="237" height="211" translation="[602,2]" color="0x10163265"/>
-          <Label text="● NOW PLAYING" translation="[23,20]" width="580" height="34" color="0x48f6ffff" font="font:MediumBoldSystemFont"/>
-          <Label id="programTitle" text="Select a channel from the guide" translation="[23,64]" width="750" height="95" wrap="true" numLines="2" color="0xffee64ff" font="font:LargeBoldSystemFont"/>
-          <Label id="programChannel" translation="[24,157]" width="560" height="30" color="0xd8efffff" font="font:SmallSystemFont"/>
-          <Rectangle width="510" height="5" translation="[25,194]" color="0x37526cff"/>
-          <Rectangle id="programProgress" width="0" height="5" translation="[25,194]" color="0x31ecffff"/>
+        <Group translation="[960,113]">
+          <Poster uri="pkg:/images/button-normal.9.png" width="936" height="152" />
+          <Poster id="programArt" translation="[500,2]" width="434" height="148" loadDisplayMode="scaleToFit" />
+          <Poster uri="pkg:/images/hero-shade.png" width="936" height="152" loadDisplayMode="scaleToFill" />
+          <Label text="● NOW PLAYING" translation="[23,20]" width="580" height="34" color="0x48f6ffff">
+            <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="32" />
+          </Label>
+          <Label id="programTitle" text="Select a channel from the guide" translation="[24,56]" width="875" height="48" wrap="false" numLines="1" color="0xffee64ff">
+            <Font role="font" uri="pkg:/fonts/RobotoCondensed-BoldItalic.ttf" size="39" />
+          </Label>
+          <Label id="programChannel" translation="[24,111]" width="875" height="30" color="0xd8efffff">
+            <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+          </Label>
+          <Rectangle width="875" height="5" translation="[24,141]" color="0x37526cff" />
+          <Rectangle id="programProgress" width="0" height="5" translation="[24,141]" color="0x31ecffff" />
+          <Poster uri="pkg:/images/hero-frame.9.png" width="936" height="152" />
         </Group>
-        <Rectangle translation="[680,354]" width="1180" height="32" color="0x192d43ff"/>
-        <Label text="Channel" translation="[694,356]" width="184" height="27" color="0xc6d6eeff" font="font:SmallBoldSystemFont"/>
-        <Label text="On Now" translation="[895,356]" width="101" height="27" color="0xc6d6eeff" font="font:SmallSystemFont"/>
-        <Label text="Up Next" translation="[1000,356]" width="101" height="27" color="0xc6d6eeff" font="font:SmallSystemFont"/>
-        <Label text="Later" translation="[1105,356]" width="101" height="27" color="0xc6d6eeff" font="font:SmallSystemFont"/>
-        <Label text="Later 2" translation="[1210,356]" width="101" height="27" color="0xc6d6eeff" font="font:SmallSystemFont"/>
-        <Label text="Later 3" translation="[1315,356]" width="101" height="27" color="0xc6d6eeff" font="font:SmallSystemFont"/>
-        <Label text="Later 4" translation="[1420,356]" width="101" height="27" color="0xc6d6eeff" font="font:SmallSystemFont"/>
-        <Label text="Later 5" translation="[1525,356]" width="101" height="27" color="0xc6d6eeff" font="font:SmallSystemFont"/>
-        <Label text="Later 6" translation="[1630,356]" width="101" height="27" color="0xc6d6eeff" font="font:SmallSystemFont"/>
-        <MarkupList id="channels" translation="[680,391]" width="1180" numRows="8" itemComponentName="ChannelCard" itemSize="[1180,73]" itemSpacing="[0,5]"/>
+        <ForgeButton id="scanChannels" text="↻ SCAN FOR CHANNELS" translation="[365,277]" width="310" height="50" />
+        <ForgeButton id="guideEarlier" text="‹ EARLIER" translation="[688,277]" width="140" height="50" />
+        <ForgeButton id="guideNow" text="NOW" translation="[840,277]" width="88" height="50" />
+        <ForgeButton id="guideLater" text="LATER ›" translation="[940,277]" width="124" height="50" />
+        <ForgeButton id="searchGuide" text="SEARCH GUIDE" translation="[1076,277]" width="292" height="50" />
+        <Group id="guideViewport" translation="[365,398]" clippingRect="[0,0,1530,665]">
+          <Group id="guideScrollContent">
+            <Rectangle translation="[0,0]" width="2240" height="50" color="0x192d43ff" />
+            <Label text="Channel" translation="[172,10]" width="200" height="30" color="0xc6d6eeff">
+              <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="26" />
+            </Label>
+            <Label text="On Now" translation="[636,10]" width="184" height="30" color="0xc6d6eeff">
+              <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+            </Label>
+            <Label text="Up Next" translation="[830,10]" width="184" height="30" color="0xc6d6eeff">
+              <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+            </Label>
+            <Label text="Later" translation="[1024,10]" width="184" height="30" color="0xc6d6eeff">
+              <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+            </Label>
+            <Label text="Later 2" translation="[1218,10]" width="184" height="30" color="0xc6d6eeff">
+              <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+            </Label>
+            <Label text="Later 3" translation="[1412,10]" width="184" height="30" color="0xc6d6eeff">
+              <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+            </Label>
+            <Label text="Later 4" translation="[1606,10]" width="184" height="30" color="0xc6d6eeff">
+              <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+            </Label>
+            <Label text="Later 5" translation="[1800,10]" width="184" height="30" color="0xc6d6eeff">
+              <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+            </Label>
+            <Label text="Later 6" translation="[1994,10]" width="184" height="30" color="0xc6d6eeff">
+              <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+            </Label>
+            <MarkupList id="channels" translation="[0,58]" numRows="8" itemComponentName="ChannelCard" itemSize="[2240,72]" itemSpacing="[0,4]" drawFocusFeedback="false" vertFocusAnimationStyle="floatingFocus" />
+          </Group>
+        </Group>
+        <RowList id="studioChips" translation="[365,337]" itemComponentName="StudioChip" numRows="1" itemSize="[1530,50]" rowItemSize="[[280,50]]" rowItemSpacing="[[12,0]]" showRowLabel="[false]" drawFocusFeedback="false" />
       </Group>
       <Group id="libraryPresentation" visible="false">
-        <Label text="REWIND CINEMA" translation="[680,150]" width="1120" height="38" color="0xff3eb8ff" font="font:MediumBoldSystemFont"/>
-        <MarkupList id="vault" translation="[680,224]" itemComponentName="VaultCard" itemSize="[555,74]" itemSpacing="[0,8]" numRows="8"/>
-        <Group id="movieDetails" translation="[1270,224]" visible="false">
-          <Rectangle width="590" height="312" color="0x28e3f4ff"/>
-          <Rectangle translation="[2,2]" width="586" height="308" color="0x171832ff"/>
-          <Poster id="moviePoster" translation="[18,18]" width="150" height="230" loadDisplayMode="scaleToFill"/>
-          <Label text="SELECTED CASSETTE" translation="[185,18]" width="390" height="36" color="0x66eaffff"/>
-          <Label id="movieTitle" translation="[185,65]" width="385" height="94" wrap="true" numLines="2" color="0xffe27dff" font="font:MediumBoldSystemFont"/>
-          <Button id="insertMovie" text="INSERT MOVIE" translation="[185,171]" width="359" height="64"/>
+        <Poster uri="pkg:/images/cinema-hero.jpg" translation="[365,120]" width="1530" height="168" loadDisplayMode="scaleToZoom" loadWidth="1280" loadHeight="168" />
+        <Label text="REWIND CINEMA" translation="[365,170]" width="1530" height="68" color="0xff3eb8ff" horizAlign="center">
+          <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="56" />
+        </Label>
+        <MarkupList id="vault" clippingRect="[0,0,760,564]" translation="[365,420]" itemComponentName="VaultCard" itemSize="[760,88]" itemSpacing="[0,10]" numRows="6" drawFocusFeedback="false" />
+        <Label id="movieEmpty" text="Select a movie to see its details." translation="[1180,455]" width="570" height="60" color="0xb7cbe4ff">
+          <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="28" />
+        </Label>
+        <Group id="movieDetails" translation="[1160,420]" visible="false">
+          <Poster width="610" height="610" uri="pkg:/images/panel.9.png" />
+          <Poster id="moviePoster" translation="[18,18]" width="174" height="250" loadDisplayMode="scaleToFit" />
+          <Label text="SELECTED CASSETTE" translation="[210,18]" width="390" height="36" color="0x66eaffff">
+            <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+          </Label>
+          <Label id="movieTitle" translation="[210,65]" width="375" height="148" wrap="true" numLines="2" color="0xffe27dff">
+            <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="32" />
+          </Label>
+          <ForgeButton id="insertMovie" text="▶  INSERT MOVIE" translation="[18,285]" height="64" width="560" accent="green" />
+          <Label id="movieSummary" text="" translation="[18,365]" width="590" height="240" color="0xa4bad3ff" wrap="true" numLines="7">
+            <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="26" />
+          </Label>
         </Group>
-        <Button id="moreMovies" text="MORE MOVIES" translation="[680,902]" width="300" height="52" visible="false"/>
+        <ForgeButton id="moreMovies" text="MORE MOVIES" translation="[365,998]" height="48" visible="false" width="300" />
+        <ForgeButton id="movieDecade0" text="ALL" translation="[365,360]" width="76" height="44" />
+        <ForgeButton id="movieDecade1" text="60S" translation="[447,360]" width="76" height="44" />
+        <ForgeButton id="movieDecade2" text="70S" translation="[529,360]" width="76" height="44" />
+        <ForgeButton id="movieDecade3" text="80S" translation="[611,360]" width="76" height="44" />
+        <ForgeButton id="movieDecade4" text="90S" translation="[693,360]" width="76" height="44" />
+        <ForgeButton id="movieDecade5" text="00S" translation="[775,360]" width="76" height="44" />
+        <ForgeButton id="movieDecade6" text="10+" translation="[857,360]" width="76" height="44" />
+        <ForgeButton id="movieSearch" text="Search movies" translation="[960,360]" width="290" height="44" />
+        <ForgeButton id="movieGenre" text="All genres" translation="[1264,360]" width="275" height="44" />
+        <ForgeButton id="movieRating" text="All ratings" translation="[1553,360]" width="310" height="44" />
+        <RowList id="cinemaStudios" translation="[365,300]" itemComponentName="StudioChip" numRows="1" itemSize="[1530,44]" rowItemSize="[[280,44]]" rowItemSpacing="[[12,0]]" showRowLabel="[false]" drawFocusFeedback="false" />
       </Group>
       <Group id="home">
-        <Rectangle width="1920" height="972" translation="[0,108]" color="0x071428ff"/>
-        <Rectangle width="1808" height="256" translation="[55,132]" color="0x28e1f2ff"/>
-        <Rectangle width="1804" height="252" translation="[57,134]" color="0x10152dff"/>
-        <Rectangle width="135" height="4" translation="[85,190]" color="0xe54dfaff"/>
-        <Poster id="homeArt" uri="pkg:/images/channel-forge-tv.png" translation="[1125,134]" width="736" height="252" loadDisplayMode="scaleToFit"/>
-        <Label id="homeEyebrow" text="WELCOME TO CHANNELFORGE TV" translation="[85,154]" width="900" height="36" color="0x55f5ffff" font="font:MediumBoldSystemFont"/>
-        <Label id="homeTitle" text="Live channels. One community dial." translation="[85,200]" width="1000" height="60" color="0xf6f8ffff" font="font:LargeBoldSystemFont"/>
-        <Label id="homeCaption" text="Watch community live channels and explore shared movies." translation="[85,260]" width="980" height="38" color="0xd9e9ffff"/>
-        <Button id="homeWatch" text="▶ WATCH LIVE" translation="[85,313]" width="272" height="53" visible="false"/>
-        <Button id="homeLive" text="OPEN GUIDE" translation="[374,313]" width="272" height="53"/>
-        <Label text="ON NOW" translation="[55,404]" width="1000" height="34" color="0x59f5ffff" font="font:MediumBoldSystemFont"/>
-        <MarkupGrid id="homeChannels" translation="[55,451]" numColumns="5" numRows="1" itemComponentName="HomePreviewCard" itemSize="[344,104]" itemSpacing="[15,0]"/>
-        <Label id="homeRewindHeading" text="FROM REWIND CINEMA" translation="[55,574]" width="1100" height="36" color="0xf68cffff" font="font:MediumBoldSystemFont"/>
-        <MarkupGrid id="homeMovies" translation="[55,619]" numColumns="6" numRows="1" itemComponentName="HomePosterCard" itemSize="[285,132]" itemSpacing="[14,0]"/>
-        <Button id="homeCinema" text="BROWSE REWIND CINEMA" translation="[1450,565]" width="410" height="46"/>
-        <Label id="homeResumeHeading" text="CONTINUE WATCHING" translation="[55,772]" width="1100" height="36" color="0xf68cffff" font="font:MediumBoldSystemFont"/>
-        <MarkupGrid id="homeResumes" translation="[55,823]" numColumns="4" numRows="1" itemComponentName="HomePreviewCard" itemSize="[428,104]" itemSpacing="[16,0]"/>
-        <Button id="homeContinue" text="CONTINUE WATCHING" translation="[1450,763]" width="410" height="46"/>
+        <Rectangle width="1920" height="972" translation="[0,108]" color="0x060e18ff" />
+        <Poster uri="pkg:/images/button-normal.9.png" translation="[365,120]" width="1530" height="376" />
+        <Poster id="homeArt" uri="" translation="[665,122]" width="1228" height="372" loadDisplayMode="scaleToZoom" loadWidth="1228" loadHeight="372" />
+        <Poster uri="pkg:/images/hero-shade.png" translation="[365,120]" width="1530" height="376" loadDisplayMode="scaleToFill" loadWidth="1280" loadHeight="376" />
+        <Poster uri="pkg:/images/card-focus.9.png" translation="[410,162]" width="171" height="43" />
+        <Label id="homeEyebrow" text="LIVE NOW" translation="[424,171]" width="180" height="35" color="0xf352e8ff">
+          <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="28" />
+        </Label>
+        <Label id="homeTitle" text="Loading channels…" translation="[410,231]" width="850" height="94" color="0xf6f8ffff" wrap="true" numLines="2">
+          <Font role="font" uri="pkg:/fonts/RobotoCondensed-BoldItalic.ttf" size="78" />
+        </Label>
+        <Label id="homeCaption" text="Watch community live channels and explore shared movies." translation="[410,330]" width="800" height="37" color="0xb7cbe4ff">
+          <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="30" />
+        </Label>
+        <ForgeButton id="homeWatch" text="▶ Watch Live" translation="[410,394]" height="58" visible="false" width="195" accent="cyan" />
+        <ForgeButton id="homeLive" text="Open Guide" translation="[616,394]" height="58" width="170" />
+        <Label text="On Now" translation="[388,516]" width="1000" height="34" color="0xffffffff">
+          <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="32" />
+        </Label>
+        <MarkupGrid id="homeChannels" translation="[365,568]" numColumns="5" numRows="1" itemComponentName="HomePreviewCard" itemSize="[290,118]" itemSpacing="[16,0]" drawFocusFeedback="false" />
+        <Label id="homeRewindHeading" text="Recently Added to Rewind" translation="[388,719]" width="1000" height="34" color="0xffffffff">
+          <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="32" />
+        </Label>
+        <MarkupGrid id="homeMovies" translation="[365,769]" numColumns="6" numRows="1" itemComponentName="HomePosterCard" itemSize="[238,122]" itemSpacing="[16,0]" drawFocusFeedback="false" />
+        <ForgeButton id="homeCinema" text="View all ›" translation="[1744,706]" height="58" width="138" />
+        <Label id="homeResumeHeading" visible="false" text="Continue Watching" translation="[388,913]" width="1000" height="34" color="0xffffffff">
+          <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="32" />
+        </Label>
+        <MarkupGrid id="homeResumes" translation="[365,957]" numColumns="3" numRows="1" itemComponentName="HomePreviewCard" itemSize="[492,104]" itemSpacing="[14,0]" drawFocusFeedback="false" />
+        <ForgeButton id="homeContinue" text="View all ›" translation="[1744,903]" height="48" width="138" visible="false" />
+        <Rectangle id="homeProgressTrack" translation="[418,370]" width="780" height="7" color="0x43556eff" />
+        <Rectangle id="homeProgress" translation="[418,370]" width="0" height="7" color="0xf23bd9ff" />
+        <Rectangle translation="[364,519]" width="7" height="32" color="0xf23bd9ff" />
+        <Rectangle translation="[364,723]" width="7" height="32" color="0xf23bd9ff" />
+        <Rectangle translation="[364,916]" width="7" height="32" color="0xf23bd9ff" id="homeResumeAccent" visible="false" />
+        <Poster uri="pkg:/images/hero-frame.9.png" translation="[365,120]" width="1530" height="376" />
+        <ForgeButton id="homeAllChannels" text="View all ›" translation="[1744,506]" height="58" width="138" />
       </Group>
       <Group id="continuePage" visible="false">
-        <Rectangle width="1920" height="972" translation="[0,108]" color="0x071428ff"/>
-        <Label text="CONTINUE WATCHING" translation="[74,155]" width="1650" height="66" color="0x55f5ffff" font="font:LargeBoldSystemFont"/>
-        <Label id="continueStatus" translation="[78,235]" width="1660" height="42" color="0xd9e9ffff"/>
-        <MarkupGrid id="continueMovies" translation="[77,300]" itemComponentName="HomePreviewCard" itemSize="[420,104]" itemSpacing="[16,14]" numColumns="4" numRows="3"/>
+        <Rectangle width="1920" height="972" translation="[0,108]" color="0x08141eff" />
+        <Label text="Continue Watching" translation="[388,210]" width="1450" height="66" color="0xffffffff">
+          <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="48" />
+        </Label>
+        <Label id="continueStatus" translation="[388,290]" width="1500" height="42" color="0xd9e9ffff">
+          <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+        </Label>
+        <MarkupGrid id="continueMovies" translation="[388,356]" itemComponentName="HomePreviewCard" itemSize="[492,104]" itemSpacing="[14,20]" numColumns="3" numRows="3" drawFocusFeedback="false" />
+        <ForgeButton id="continueBrowse" text="Browse Rewind Cinema" translation="[388,916]" width="330" height="58" />
+      </Group>
+      <Group id="systemPage" visible="false">
+        <Rectangle translation="[350,108]" width="1570" height="972" color="0x071019ff" />
+        <Label id="systemHeading" text="SYSTEM" translation="[385,145]" width="1400" height="42" color="0x53efffff">
+          <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="28" />
+        </Label>
+        <ForgeButton id="systemUpdate" text="Check for Update" translation="[385,204]" width="1480" height="98" subtitle="Find a newer version of ChannelForge TV" />
+        <ForgeButton id="systemDiagnostics" text="Playback diagnostics" translation="[385,324]" width="1480" height="98" subtitle="View playback and connection details" />
+        <ForgeButton id="systemQuality" text="Playback quality" translation="[350,544]" width="620" height="78" visible="false" />
+        <ForgeButton id="systemPair" text="Pair a Studio" translation="[350,654]" width="620" height="78" visible="false" />
+      </Group>
+      <Label text="TV" translation="[485,25]" width="95" height="64" color="0x00dbf4ff">
+        <Font role="font" uri="pkg:/fonts/RobotoCondensed-BoldItalic.ttf" size="56" />
+      </Label>
+      <Group id="favoritesPage" visible="false">
+        <Rectangle translation="[350,108]" width="1570" height="972" color="0x071019ff" />
+        <Label id="favoritesEyebrow" text="YOUR SAVED CHANNELS" translation="[388,151]" width="1400" height="32" color="0x53efffff">
+          <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="23" />
+        </Label>
+        <Label id="favoritesHeading" text="Favorites" translation="[388,210]" width="1400" height="60" color="0xffffffff">
+          <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="48" />
+        </Label>
+        <Label id="favoriteStatus" text="" translation="[388,290]" width="1400" height="42" color="0xb7cbe4ff">
+          <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="26" />
+        </Label>
+        <MarkupGrid id="favoriteChannels" translation="[388,356]" itemComponentName="HomePreviewCard" itemSize="[476,118]" itemSpacing="[16,20]" numRows="4" numColumns="3" drawFocusFeedback="false" />
+        <ForgeButton id="favoritesBrowse" text="Open Guide" translation="[388,916]" width="230" height="58" />
+      </Group>
+      <Group id="sideNavigation">
+        <Poster uri="pkg:/images/panel.9.png" translation="[24,113]" width="320" height="946" />
+        <MarkupList id="sideItems" translation="[38,122]" itemSize="[292,82]" numRows="6" focusBitmapUri="pkg:/images/button-focus.9.png" itemComponentName="NavigationCard" drawFocusFeedback="false" vertFocusAnimationStyle="floatingFocus" />
+        <Poster uri="pkg:/images/channel-forge-viewer.png" translation="[132,920]" width="105" height="105" loadDisplayMode="scaleToFit" opacity=".46" />
       </Group>
       <Group id="navigationDrawer" visible="false">
-        <Rectangle width="1920" height="972" translation="[0,108]" color="0x030713a6"/>
-        <Rectangle width="340" height="343" translation="[55,106]" color="0x28e1f2ff"/>
-        <Rectangle width="336" height="339" translation="[57,108]" color="0x10152dff"/>
-        <LabelList id="navigationItems" translation="[70,124]" itemSize="[310,58]" numRows="5" color="0xf4fbffff" focusedColor="0x63f0ffff"/>
+        <Rectangle translation="[0,108]" width="1920" height="972" color="0x030713b0" />
+        <Rectangle translation="[0,108]" width="360" height="972" color="0x071321ff" />
+        <Rectangle translation="[358,108]" width="2" height="972" color="0x25ecffff" />
+        <MarkupList id="navigationItems" translation="[30,158]" itemSize="[300,70]" numRows="6" focusBitmapUri="pkg:/images/button-focus.9.png" itemComponentName="NavigationCard" drawFocusFeedback="false" vertFocusAnimationStyle="floatingFocus" />
+        <Poster uri="pkg:/images/channel-forge-viewer.png" translation="[100,850]" width="140" height="140" loadDisplayMode="scaleToFit" />
       </Group>
     </Group>
     <Group id="buffering" visible="false">
-      <Rectangle translation="[550,420]" width="820" height="216" color="0x101837ee"/>
-      <Label id="bufferTitle" translation="[575,461]" width="770" height="48" horizAlign="center" color="0x56efffff" font="font:MediumBoldSystemFont"/>
-      <Label id="bufferDetails" translation="[575,523]" width="770" height="75" horizAlign="center" wrap="true" color="0xe1f8ffff"/>
+      <Rectangle translation="[550,420]" width="820" height="216" color="0x101837ee" />
+      <Label id="bufferTitle" translation="[575,461]" width="770" height="48" horizAlign="center" color="0x56efffff">
+        <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="32" />
+      </Label>
+      <Label id="bufferDetails" translation="[575,523]" width="770" height="75" horizAlign="center" wrap="true" color="0xe1f8ffff">
+        <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+      </Label>
     </Group>
-    <Rectangle id="bannerBg" translation="[55,873]" width="1810" height="144" color="0x0c1633ed" visible="false"/>
-    <Poster id="bannerLogo" translation="[81,900]" width="100" height="83" loadDisplayMode="scaleToFit" visible="false"/>
-    <Label id="banner" translation="[200,893]" width="1600" height="108" wrap="true" numLines="3" font="font:MediumBoldSystemFont" visible="false"/>
-    <Timer id="bannerTimer" duration="5" repeat="false"/>
-    <Timer id="directoryTimer" duration="60" repeat="true"/>
-    <Timer id="deepLinkTimer" duration="12" repeat="false"/>
-    <Timer id="liveRetryTimer" duration="1" repeat="false"/>
-    <Timer id="progressTimer" duration="2" repeat="true"/>
-    <Timer id="upcomingTimer" duration="1" repeat="false"/>
-    <Timer id="programBoundaryTimer" duration="1" repeat="false"/>
+    <Rectangle id="bannerBg" translation="[55,873]" width="1810" height="144" color="0x0c1633ed" visible="false" />
+    <Poster id="bannerLogo" translation="[81,900]" width="100" height="83" loadDisplayMode="scaleToFit" visible="false" />
+    <Label id="banner" translation="[200,893]" width="1600" height="108" wrap="true" numLines="3" visible="false">
+      <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="32" />
+    </Label>
+    <Timer id="bannerTimer" duration="5" repeat="false" />
+    <Timer id="directoryTimer" duration="60" repeat="true" />
+    <Timer id="deepLinkTimer" duration="12" repeat="false" />
+    <Timer id="liveRetryTimer" duration="1" repeat="false" />
+    <Timer id="progressTimer" duration="2" repeat="true" />
+    <Timer id="upcomingTimer" duration="1" repeat="false" />
+    <Timer id="programBoundaryTimer" duration="1" repeat="false" />
     <Group id="tapeMotion" visible="false">
-      <Rectangle width="1920" height="1080" color="0x100d22ff"/>
-      <Rectangle translation="[635,140]" width="650" height="360" color="0x473e51ff"/>
-      <Rectangle translation="[653,158]" width="571" height="304" color="0x15222aff"/>
-      <Rectangle id="crtLight" translation="[653,158]" width="571" height="304" color="0x9fcec7ff" opacity="0"/>
-      <Rectangle translation="[635,480]" width="650" height="84" color="0x768099ff"/>
-      <Rectangle translation="[648,492]" width="624" height="60" color="0x0b0711ff"/>
+      <Rectangle width="1920" height="1080" color="0x100d22ff" />
+      <Rectangle translation="[635,140]" width="650" height="360" color="0x473e51ff" />
+      <Rectangle translation="[653,158]" width="571" height="304" color="0x15222aff" />
+      <Rectangle id="crtLight" translation="[653,158]" width="571" height="304" color="0x9fcec7ff" opacity="0" />
+      <Rectangle translation="[635,480]" width="650" height="84" color="0x768099ff" />
+      <Rectangle translation="[648,492]" width="624" height="60" color="0x0b0711ff" />
       <Group id="tapeProp">
-        <Rectangle translation="[22,0]" width="540" height="36" color="0x836375ff"/>
-        <Rectangle translation="[537,23]" width="27" height="230" color="0x150e25ff"/>
-        <Rectangle translation="[0,23]" width="540" height="230" color="0xbd9f78ff"/>
-        <Rectangle translation="[4,27]" width="532" height="222" color="0x30203dff"/>
-        <Poster id="tapeArtwork" translation="[14,36]" width="142" height="202" loadDisplayMode="scaleToFill"/>
-        <Rectangle translation="[162,36]" width="4" height="202" color="0xeb598dff"/>
-        <Label text="REWIND CINEMA" translation="[181,39]" width="345" height="44" color="0x8bf6ffff" font="font:MediumBoldSystemFont"/>
-        <Label id="tapeTitle" translation="[181,90]" width="345" height="91" wrap="true" numLines="2" color="0xffe1abff" font="font:MediumBoldSystemFont"/>
-        <Label text="CF HOME VIDEO  •  VHS" translation="[181,191]" width="345" height="38" color="0xf8c283ff"/>
+        <Rectangle translation="[22,0]" width="540" height="36" color="0x836375ff" />
+        <Rectangle translation="[537,23]" width="27" height="230" color="0x150e25ff" />
+        <Rectangle translation="[0,23]" width="540" height="230" color="0xbd9f78ff" />
+        <Rectangle translation="[4,27]" width="532" height="222" color="0x30203dff" />
+        <Poster id="tapeArtwork" translation="[14,36]" width="142" height="202" loadDisplayMode="scaleToFill" />
+        <Rectangle translation="[162,36]" width="4" height="202" color="0xeb598dff" />
+        <Label text="REWIND CINEMA" translation="[181,39]" width="345" height="44" color="0x8bf6ffff">
+          <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="32" />
+        </Label>
+        <Label id="tapeTitle" translation="[181,90]" width="345" height="91" wrap="true" numLines="2" color="0xffe1abff">
+          <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="32" />
+        </Label>
+        <Label text="CF HOME VIDEO  •  VHS" translation="[181,191]" width="345" height="38" color="0xf8c283ff">
+          <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+        </Label>
       </Group>
     </Group>
     <Animation id="insertTapeMotion" duration="1.8" repeat="false">
-      <Vector2DFieldInterpolator key="[0,0.32,0.7,1]" keyValue="[[725,674],[693,612],[690,552],[690,492]]" fieldToInterp="tapeProp.translation"/>
-      <Vector2DFieldInterpolator key="[0,0.4,0.72,1]" keyValue="[[1,1],[0.98,0.85],[0.96,0.46],[0.94,0.04]]" fieldToInterp="tapeProp.scale"/>
-      <FloatFieldInterpolator key="[0,0.6,1]" keyValue="[0.14,0.04,0.0]" fieldToInterp="tapeProp.rotation"/>
+      <Vector2DFieldInterpolator key="[0,0.32,0.7,1]" keyValue="[[725,674],[693,612],[690,552],[690,492]]" fieldToInterp="tapeProp.translation" />
+      <Vector2DFieldInterpolator key="[0,0.4,0.72,1]" keyValue="[[1,1],[0.98,0.85],[0.96,0.46],[0.94,0.04]]" fieldToInterp="tapeProp.scale" />
+      <FloatFieldInterpolator key="[0,0.6,1]" keyValue="[0.14,0.04,0.0]" fieldToInterp="tapeProp.rotation" />
     </Animation>
     <Animation id="ejectTapeMotion" duration="0.85" repeat="false">
-      <Vector2DFieldInterpolator key="[0,1]" keyValue="[[690,492],[725,674]]" fieldToInterp="tapeProp.translation"/>
-      <Vector2DFieldInterpolator key="[0,1]" keyValue="[[0.94,0.04],[1,1]]" fieldToInterp="tapeProp.scale"/>
-      <FloatFieldInterpolator key="[0,1]" keyValue="[0.0,0.14]" fieldToInterp="tapeProp.rotation"/>
+      <Vector2DFieldInterpolator key="[0,1]" keyValue="[[690,492],[725,674]]" fieldToInterp="tapeProp.translation" />
+      <Vector2DFieldInterpolator key="[0,1]" keyValue="[[0.94,0.04],[1,1]]" fieldToInterp="tapeProp.scale" />
+      <FloatFieldInterpolator key="[0,1]" keyValue="[0.0,0.14]" fieldToInterp="tapeProp.rotation" />
     </Animation>
-    <Timer id="tapeTimer" duration="0.34" repeat="false"/>
+    <Timer id="tapeTimer" duration="0.34" repeat="false" />
+    <Group id="liveControls" visible="false">
+      <Poster uri="pkg:/images/live-panel.png" translation="[60,858]" width="1800" height="170" loadWidth="1280" loadHeight="170" />
+      <Label id="liveChannel" text="" translation="[86,875]" width="1000" height="29" color="0x4fefffff">
+        <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="26" />
+      </Label>
+      <Label id="liveTitle" text="" translation="[86,915]" width="1000" height="40" color="0xffef67ff">
+        <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="26" />
+      </Label>
+      <Label id="liveNext" text="" translation="[86,983]" width="1000" height="28" color="0xb9d1eaff">
+        <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="26" />
+      </Label>
+      <Rectangle translation="[86,965]" width="1000" height="5" color="0x43556eff" />
+      <Rectangle id="liveProgress" translation="[86,965]" width="0" height="5" color="0x21e8f2ff" />
+      <ForgeButton id="liveQuality" text="Quality" translation="[1120,904]" width="230" height="78" />
+      <ForgeButton id="liveUp" text="CH +" translation="[1368,904]" width="135" height="78" />
+      <ForgeButton id="liveDown" text="CH -" translation="[1520,904]" width="135" height="78" />
+      <ForgeButton id="liveGuide" text="Guide" translation="[1672,904]" width="150" height="78" />
+    </Group>
+    <Timer id="liveControlsTimer" duration="1" repeat="true" />
   </children>
 </component>

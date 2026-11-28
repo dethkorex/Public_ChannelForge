@@ -19,7 +19,7 @@
       </div>
       <div class="nav-group"><span>Make it yours</span>
         <button data-view="assets"><i aria-hidden="true">◇</i>Branding</button>
-        <button data-view="exports"><i aria-hidden="true">▧</i>Guide artwork</button>
+        <button data-view="exports"><i aria-hidden="true">▧</i>Guide &amp; playlist</button>
       </div>
       <div class="nav-group"><span>System</span>
         <button data-view="system"><i aria-hidden="true">⚙</i>System</button>
@@ -78,7 +78,7 @@
       <div class="guide-heading"><div><h3>Channel guide</h3><span id="guide-range" class="muted"></span></div><div class="guide-controls"><button id="guide-earlier">← Earlier</button><button id="guide-now" class="primary">Now</button><button id="guide-later">Later →</button><button id="refresh-guide">Refresh</button></div></div><div id="guide-grid" class="guide-grid"></div>
     </section>
     <section id="channels" class="view">
-      <div class="page-heading"><div><h2>Channels</h2><p>Manage lineups, tune a preview, or put a channel back on air.</p></div><button id="new-channel" class="primary">Create channel</button></div>
+      <div class="page-heading"><div><h2>Channels</h2><p>Manage lineups, tune a preview, or put a channel back on air.</p></div><div class="actions"><button data-view="exports">M3U &amp; XMLTV links</button><button id="new-channel" class="primary">Create channel</button></div></div>
       <div class="channel-desk-toolbar panel"><label>Search channels<input id="channel-search" type="search" placeholder="Search name or number"></label><span class="muted">Drag channel cards to reorder. Changes save automatically.</span></div>
       <div id="channel-list" class="cards"></div>
     </section>
@@ -197,8 +197,8 @@
       </section>
     </section>
     <section id="exports" class="view">
-      <div class="page-heading"><div><h2>Guide artwork &amp; delivery</h2><p>The exported guide automatically follows the next 12 hours of programming.</p></div><button id="regenerate" class="primary">Regenerate exports</button></div>
-      <div class="cards"><article><h3>XMLTV guide</h3><code id="xmltv-url"></code><div class="actions"><button data-copy-target="xmltv-url">Copy XMLTV URL</button><a class="button" href="/exports/guide.xml" download>Download</a></div></article><article><h3>M3U channel list</h3><code id="m3u-url"></code><div class="actions"><button data-copy-target="m3u-url">Copy M3U URL</button><a class="button" href="/exports/channels.m3u" download>Download</a></div></article></div><div id="guide-artwork-grid" class="guide-artwork-grid"></div>
+      <div class="page-heading"><div><h2>Guide &amp; playlist links</h2><p>Copy your Studio’s links into a compatible TV player or download the files. The XMLTV guide automatically follows the next 12 hours of programming.</p></div><button id="regenerate" class="primary">Regenerate exports</button></div>
+      <div class="cards"><article><h3>XMLTV guide</h3><input id="xmltv-url" type="url" readonly aria-label="Your Studio XMLTV guide URL"><div class="actions"><button data-copy-target="xmltv-url">Copy XMLTV URL</button><a class="button" href="/exports/guide.xml" download>Download</a></div></article><article><h3>M3U channel list</h3><input id="m3u-url" type="url" readonly aria-label="Your Studio M3U playlist URL"><div class="actions"><button data-copy-target="m3u-url">Copy M3U URL</button><a class="button" href="/exports/channels.m3u" download>Download</a></div></article></div><div id="guide-artwork-grid" class="guide-artwork-grid"></div>
     </section>
     <section id="tools" class="view">
       <div class="page-heading"><div><h2>Community tools</h2><p>Add trusted Python tools to the plugins folder, then restart Creator.</p></div><button data-view="system">Back to System</button></div>

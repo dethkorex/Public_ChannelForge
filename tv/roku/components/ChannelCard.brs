@@ -9,11 +9,12 @@ sub itemChanged()
   channel = m.top.itemContent
   if channel = invalid then return
   label = "CH " + channel.shortDescriptionLine1
-  if channel.channelRating <> invalid and channel.channelRating <> "" then label += "  •  " + channel.channelRating
+  if channel.channelRating <> invalid and channel.channelRating <> "" then label += "  â€¢  " + channel.channelRating
   m.top.findNode("number").text = label
   m.top.findNode("title").text = channel.title
   art = channel.hdPosterUrl
   now = CreateObject("roDateTime").AsSeconds()
+  if channel.guideMoment <> invalid and channel.guideMoment > 0 then now = channel.guideMoment
   current = "Schedule unavailable"
   currentTime = ""
   progress = 0
@@ -35,24 +36,30 @@ sub itemChanged()
       end if
     end for
   end if
+  split = Instr(1, current, " · S")
+  if split > 1 then current = Left(current, split - 1)
   m.top.findNode("now").text = current
+  m.top.findNode("now").font.size = 21
   m.top.findNode("nowTime").text = currentTime
+  m.top.findNode("nowTime").font.size = 19
   m.top.findNode("logo").uri = art
-  m.top.findNode("progress").width = 39 * progress
+  m.top.findNode("progress").width = 176 * progress
   fields = ["next", "later", "laterTwo", "laterThree", "laterFour", "laterFive", "laterSix"]
   for index = 0 to 6
-    caption = "—" : time = ""
+    caption = "â€”" : time = ""
     if index < upcoming.Count()
       program = upcoming[index]
       caption = program.title
-      split = Instr(1, caption, " · S")
+      split = Instr(1, caption, " Â· S")
       time = localProgramTime(program.start_epoch_ms)
       if split > 1 then caption = Left(caption, split - 1)
     end if
     m.top.findNode(fields[index]).text = caption
+    m.top.findNode(fields[index]).font.size = 21
     m.top.findNode(fields[index] + "Time").text = time
+    m.top.findNode(fields[index] + "Time").font.size = 19
   end for
 end sub
 sub focusChanged()
-  if m.top.focusPercent > 0.5 then m.top.findNode("background").color = "0x16435aff" else m.top.findNode("background").color = "0x0d1724ff"
+  if m.top.focusPercent > 0.5 then m.top.findNode("background").uri = "pkg:/images/button-focus.9.png" else m.top.findNode("background").uri = "pkg:/images/button-normal.9.png"
 end sub

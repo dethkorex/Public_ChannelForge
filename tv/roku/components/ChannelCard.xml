@@ -1,31 +1,76 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <component name="ChannelCard" extends="Group">
-  <interface><field id="itemContent" type="node" onChange="itemChanged"/><field id="focusPercent" type="float" onChange="focusChanged"/></interface>
+  <interface>
+    <field id="itemContent" type="node" onChange="itemChanged" />
+    <field id="focusPercent" type="float" onChange="focusChanged" />
+  </interface>
   <script type="text/brightscript" uri="ChannelCard.brs" />
   <children>
-    <Rectangle id="background" width="1180" height="73" color="0x0d1724ff"/>
-    <Poster id="logo" translation="[8,7]" width="70" height="59" loadDisplayMode="scaleToZoom"/>
-    <Rectangle translation="[85,11]" width="3" height="51" color="0xeb59e5ff"/>
-    <Label id="number" translation="[94,8]" width="116" height="26" color="0x67e7faff" font="font:SmallBoldSystemFont"/>
-    <Label id="title" translation="[94,36]" width="116" height="25" color="0xf3fbffff" font="font:SmallSystemFont"/>
-    <Label id="now" translation="[215,11]" width="101" height="29" color="0xf3fbffff" font="font:SmallBoldSystemFont"/>
-    <Label id="nowTime" translation="[215,42]" width="57" height="23" color="0xa5c3ddff" font="font:SmallSystemFont"/>
-    <Label id="next" translation="[320,11]" width="101" height="29" color="0xf3fbffff" font="font:SmallBoldSystemFont"/>
-    <Label id="nextTime" translation="[320,42]" width="101" height="23" color="0xa5c3ddff" font="font:SmallSystemFont"/>
-    <Label id="later" translation="[425,11]" width="101" height="29" color="0xf3fbffff" font="font:SmallBoldSystemFont"/>
-    <Label id="laterTime" translation="[425,42]" width="101" height="23" color="0xa5c3ddff" font="font:SmallSystemFont"/>
-    <Label id="laterTwo" translation="[530,11]" width="101" height="29" color="0xf3fbffff" font="font:SmallBoldSystemFont"/>
-    <Label id="laterTwoTime" translation="[530,42]" width="101" height="23" color="0xa5c3ddff" font="font:SmallSystemFont"/>
-    <Label id="laterThree" translation="[635,11]" width="101" height="29" color="0xf3fbffff" font="font:SmallBoldSystemFont"/>
-    <Label id="laterThreeTime" translation="[635,42]" width="101" height="23" color="0xa5c3ddff" font="font:SmallSystemFont"/>
-    <Label id="laterFour" translation="[740,11]" width="101" height="29" color="0xf3fbffff" font="font:SmallBoldSystemFont"/>
-    <Label id="laterFourTime" translation="[740,42]" width="101" height="23" color="0xa5c3ddff" font="font:SmallSystemFont"/>
-    <Label id="laterFive" translation="[845,11]" width="101" height="29" color="0xf3fbffff" font="font:SmallBoldSystemFont"/>
-    <Label id="laterFiveTime" translation="[845,42]" width="101" height="23" color="0xa5c3ddff" font="font:SmallSystemFont"/>
-    <Label id="laterSix" translation="[950,11]" width="101" height="29" color="0xf3fbffff" font="font:SmallBoldSystemFont"/>
-    <Label id="laterSixTime" translation="[950,42]" width="101" height="23" color="0xa5c3ddff" font="font:SmallSystemFont"/>
-    <Rectangle translation="[274,53]" width="39" height="5" color="0x385475ff"/>
-    <Rectangle id="progress" translation="[274,53]" width="0" height="5" color="0x2af1ffff"/>
-    <Label text="▶ WATCH" translation="[1055,12]" width="115" height="49" horizAlign="center" color="0x72efffff" font="font:SmallBoldSystemFont"/>
+    <Poster id="background" width="2240" height="72" uri="pkg:/images/button-normal.9.png" />
+    <Poster id="logo" translation="[10,6]" width="152" height="60" loadDisplayMode="scaleToZoom" />
+    <Rectangle translation="[140,9]" width="3" height="50" color="0xeb59e5ff" visible="false" />
+    <Label id="number" translation="[172,7]" width="200" height="26" color="0x67e7faff">
+      <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="22" />
+    </Label>
+    <Label id="title" translation="[172,34]" width="200" height="32" color="0xf3fbffff">
+      <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+    </Label>
+    <Label id="now" translation="[636,9]" width="182" height="30" color="0xf3fbffff" wrap="false" numLines="1">
+      <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="26" />
+    </Label>
+    <Label id="nowTime" translation="[636,42]" width="182" height="24" color="0xa5c3ddff">
+      <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+    </Label>
+    <Label id="next" translation="[830,9]" width="182" height="30" color="0xf3fbffff" wrap="false" numLines="1">
+      <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="26" />
+    </Label>
+    <Label id="nextTime" translation="[830,42]" width="182" height="24" color="0xa5c3ddff">
+      <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+    </Label>
+    <Label id="later" translation="[1024,9]" width="182" height="30" color="0xf3fbffff" wrap="false" numLines="1">
+      <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="26" />
+    </Label>
+    <Label id="laterTime" translation="[1024,42]" width="182" height="24" color="0xa5c3ddff">
+      <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+    </Label>
+    <Label id="laterTwo" translation="[1218,9]" width="182" height="30" color="0xf3fbffff" wrap="false" numLines="1">
+      <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="26" />
+    </Label>
+    <Label id="laterTwoTime" translation="[1218,42]" width="182" height="24" color="0xa5c3ddff">
+      <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+    </Label>
+    <Label id="laterThree" translation="[1412,9]" width="182" height="30" color="0xf3fbffff" wrap="false" numLines="1">
+      <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="26" />
+    </Label>
+    <Label id="laterThreeTime" translation="[1412,42]" width="182" height="24" color="0xa5c3ddff">
+      <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+    </Label>
+    <Label id="laterFour" translation="[1606,9]" width="182" height="30" color="0xf3fbffff" wrap="false" numLines="1">
+      <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="26" />
+    </Label>
+    <Label id="laterFourTime" translation="[1606,42]" width="182" height="24" color="0xa5c3ddff">
+      <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+    </Label>
+    <Label id="laterFive" translation="[1800,9]" width="182" height="30" color="0xf3fbffff" wrap="false" numLines="1">
+      <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="26" />
+    </Label>
+    <Label id="laterFiveTime" translation="[1800,42]" width="182" height="24" color="0xa5c3ddff">
+      <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+    </Label>
+    <Label id="laterSix" translation="[1994,9]" width="182" height="30" color="0xf3fbffff" wrap="false" numLines="1">
+      <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="26" />
+    </Label>
+    <Label id="laterSixTime" translation="[1994,42]" width="182" height="24" color="0xa5c3ddff">
+      <Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" />
+    </Label>
+    <Poster uri="pkg:/images/button-normal.9.png" translation="[373,9]" width="40" height="54" />
+    <Label text="☆" translation="[373,14]" width="40" height="43" horizAlign="center" color="0xb7cbe4ff"><Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="26" /></Label>
+    <Rectangle translation="[636,66]" width="176" height="4" color="0x43556eff" />
+    <Rectangle id="progress" translation="[636,66]" width="0" height="4" color="0xf23bd9ff" />
+    <Poster uri="pkg:/images/button-normal.9.png" translation="[418,9]" width="202" height="54" />
+    <Poster uri="pkg:/images/nav-continue.png" translation="[433,25]" width="20" height="20" />
+    <Label text="Watch Live" translation="[457,13]" width="155" height="46" horizAlign="center" color="0xeaf8ffff">
+      <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="26" />
+    </Label>
   </children>
 </component>
