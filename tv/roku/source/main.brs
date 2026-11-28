@@ -5,7 +5,6 @@ sub Main(args as dynamic)
   input = CreateObject("roInput")
   input.SetMessagePort(port)
   scene = screen.CreateScene("MainScene")
-  scene.observeField("exitRequested", port)
   screen.Show()
   healthStore = CreateObject("roRegistrySection", "ChannelForgeHealth")
   retryPayload = healthStore.Read("pending")
@@ -16,6 +15,12 @@ sub Main(args as dynamic)
   scene.deepLinkRequest = args
   while true
     message = wait(1000, port)
+    if scene.exitRequested
+      sendLiveDeparture(scene.liveDepartureUrl)
+      sendAlphaShutdown(scene.alphaHealth)
+      screen.Close()
+      return
+    end if
     if healthClock.TotalSeconds() >= 30
       healthStore.Write("pending", FormatJson(alphaReport(scene.alphaHealth)))
       healthStore.Flush()
@@ -31,9 +36,7 @@ sub Main(args as dynamic)
         healthRetry = invalid
       end if
     end if
-    if type(message) = "roSGNodeEvent" and message.GetField() = "exitRequested" and message.GetData() = true
-      screen.Close()
-    else if type(message) = "roSGScreenEvent"
+    if type(message) = "roSGScreenEvent"
       if message.IsScreenClosed()
         sendLiveDeparture(scene.liveDepartureUrl)
         sendAlphaShutdown(scene.alphaHealth)

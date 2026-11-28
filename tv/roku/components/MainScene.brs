@@ -1457,6 +1457,7 @@ sub startCinemaMovie(item as object, position as float, studioId as string, dire
     m.video.control = "play"
     startPlaybackDeadline()
   else
+    m.video.control = "prebuffer"
     animateTape(true)
   end if
 end sub
@@ -2340,16 +2341,20 @@ sub seekMovie(delta as float)
   if m.seekTarget <> invalid then target = m.seekTarget + delta
   if target < 0 then target = 0
   if m.activeMovie.length > 0 and target >= m.activeMovie.length then target = m.activeMovie.length - 1
+  ' A growing movie playlist can seek only within the video already prepared.
+  if m.video.duration > 1 and target >= m.video.duration then target = m.video.duration - 1
   m.seekTarget = target
   if not m.top.findNode("seekPreview").visible then m.seekWasPlaying = m.video.state = "playing"
   if m.seekWasPlaying then m.video.control = "pause"
   showLivePlaybackControls()
   m.top.findNode("seekPreview").visible = true
   m.top.findNode("seekCaption").text = "Loading preview · " + movieTimeLabel(target)
+  m.top.findNode("seekFrame").visible = false
   m.top.findNode("seekFrame").uri = moviePreviewUrl(m.activeMovie.url, m.viewerLease, Int(target))
   m.top.findNode("seekCommitTimer").control = "stop"
   m.top.findNode("seekCommitTimer").control = "start"
   m.top.findNode("seekPreviewTimer").control = "stop"
+  m.top.findNode("seekPreviewTimer").duration = 12
   m.top.findNode("seekPreviewTimer").control = "start"
 end sub
 
@@ -2362,8 +2367,21 @@ end function
 sub moviePreviewLoaded()
   if m.seekTarget = invalid then return
   frame = m.top.findNode("seekFrame")
-  if frame.loadStatus = "ready" then m.top.findNode("seekCaption").text = "Seek · " + movieTimeLabel(m.seekTarget)
-  if frame.loadStatus = "failed" then m.top.findNode("seekCaption").text = "Preview unavailable · " + movieTimeLabel(m.seekTarget)
+  if frame.loadStatus = "ready"
+    print "[ChannelForge] Movie seek preview ready"
+    frame.visible = true
+    m.top.findNode("seekCaption").text = "Seek · " + movieTimeLabel(m.seekTarget)
+  end if
+  if frame.loadStatus = "failed"
+    print "[ChannelForge] Movie seek preview unavailable"
+    m.top.findNode("seekCaption").text = "Preview unavailable · " + movieTimeLabel(m.seekTarget)
+  end if
+  if frame.loadStatus = "ready" or frame.loadStatus = "failed"
+    timer = m.top.findNode("seekPreviewTimer")
+    timer.control = "stop"
+    timer.duration = 3
+    timer.control = "start"
+  end if
 end sub
 sub commitMovieSeek()
   if m.activeMovie = invalid or m.ejectingMovie or m.seekTarget = invalid then return
