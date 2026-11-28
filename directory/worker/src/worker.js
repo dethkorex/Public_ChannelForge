@@ -77,7 +77,9 @@ export class StudioIndex extends DurableObject {
 
   channelNumberAvailable(number, key = "", channelId = "") {
     this.expireChannelNumbers();
-    return !this.sql.exec("SELECT 1 FROM channel_numbers WHERE number=? AND NOT (key=? AND channel_id=?) LIMIT 1", number, key, channelId).toArray().length;
+    // Editing a retained claim follows the same grandfathering rule as save.
+    if (this.sql.exec("SELECT 1 FROM channel_numbers WHERE key=? AND channel_id=? AND number=? LIMIT 1", key, channelId, number).toArray().length) return true;
+    return !this.sql.exec("SELECT 1 FROM channel_numbers WHERE number=? LIMIT 1", number).toArray().length;
   }
 
   channelNumberOwner(number) {

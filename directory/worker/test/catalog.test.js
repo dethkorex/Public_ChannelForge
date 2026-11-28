@@ -162,6 +162,9 @@ test("registration survives origin outages, missing heartbeats and directory res
   const numberOps = (id, secret, mode, channels, status=200) =>
     read("/v1/creators/"+id+"/channel-numbers","POST",{mode,channels},secret,status);
   const available = async number => (await read("/v1/channel-number?number="+number)).available;
+  assert.equal(await available("1"),false);
+  assert.equal((await read(path+"/channel-numbers?number=1&channel=one","GET",undefined,owner)).available,true);
+  assert.equal((await read("/v1/creators/"+pendingId+"/channel-numbers?number=1&channel=one","GET",undefined,bootstrapKey)).available,true);
   const otherKey = "a0".repeat(32);
   const other = (await read("/v1/creators","POST",{...profile,name:"Number test Studio",slug:"number-test"},otherKey,201)).creator.id;
   const numberPath = "/v1/creators/" + other;
