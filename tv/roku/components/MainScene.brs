@@ -61,6 +61,11 @@ sub init()
   m.top.findNode("systemQuality").observeField("buttonSelected", "showPlaybackQuality")
   m.top.findNode("systemPair").observeField("buttonSelected", "showPairing")
   m.playbackInput = m.top.findNode("playbackInput")
+  m.seekPreview = m.top.findNode("seekPreview")
+  m.seekTarget = invalid
+  m.top.findNode("seekCommitTimer").observeField("fire", "commitMovieSeek")
+  m.top.findNode("seekPreviewTimer").observeField("fire", "hideMoviePreview")
+  m.top.findNode("seekFrame").observeField("loadStatus", "moviePreviewLoaded")
   m.liveControls = m.top.findNode("liveControls")
   m.liveControlButtons = []
   for each id in ["liveQuality", "liveUp", "liveDown", "liveGuide"]
@@ -581,6 +586,7 @@ sub refreshLiveControls()
   m.liveControlButtons[0].text = "Quality · " + quality
 end sub
 sub hideLiveControls()
+  if m.seekPreview <> invalid then hideMoviePreview()
   m.liveControls.visible = false
   m.liveControlsTimer.control = "stop"
 end sub
@@ -2331,8 +2337,46 @@ end sub
 sub seekMovie(delta as float)
   if m.activeMovie = invalid or m.ejectingMovie then return
   target = m.moviePosition + delta
+  if m.seekTarget <> invalid then target = m.seekTarget + delta
   if target < 0 then target = 0
   if m.activeMovie.length > 0 and target >= m.activeMovie.length then target = m.activeMovie.length - 1
-  m.video.seek = target
+  m.seekTarget = target
+  if not m.top.findNode("seekPreview").visible then m.seekWasPlaying = m.video.state = "playing"
+  if m.seekWasPlaying then m.video.control = "pause"
   showLivePlaybackControls()
+  m.top.findNode("seekPreview").visible = true
+  m.top.findNode("seekCaption").text = "Loading preview · " + movieTimeLabel(target)
+  m.top.findNode("seekFrame").uri = moviePreviewUrl(m.activeMovie.url, m.viewerLease, Int(target))
+  m.top.findNode("seekCommitTimer").control = "stop"
+  m.top.findNode("seekCommitTimer").control = "start"
+  m.top.findNode("seekPreviewTimer").control = "stop"
+  m.top.findNode("seekPreviewTimer").control = "start"
+end sub
+
+function moviePreviewUrl(address as string, viewer as string, target as integer) as string
+  pattern = CreateObject("roRegex", "^(https?://[^/?]+(?:/studio/[a-f0-9]{16})?)/vault/([a-f0-9]{24})\.m3u8(?:\?|$)", "")
+  match = pattern.Match(address)
+  if match.Count() <> 3 then return ""
+  return match[1] + "/api/public/movie-art?type=Frame&id=" + match[2] + "&at=" + target.ToStr() + "&viewer=" + viewer
+end function
+sub moviePreviewLoaded()
+  if m.seekTarget = invalid then return
+  frame = m.top.findNode("seekFrame")
+  if frame.loadStatus = "ready" then m.top.findNode("seekCaption").text = "Seek · " + movieTimeLabel(m.seekTarget)
+  if frame.loadStatus = "failed" then m.top.findNode("seekCaption").text = "Preview unavailable · " + movieTimeLabel(m.seekTarget)
+end sub
+sub commitMovieSeek()
+  if m.activeMovie = invalid or m.ejectingMovie or m.seekTarget = invalid then return
+  m.video.seek = m.seekTarget
+  if m.seekWasPlaying then m.video.control = "resume"
+end sub
+sub hideMoviePreview()
+  if m.seekTarget <> invalid and m.seekWasPlaying and m.activeMovie <> invalid and not m.ejectingMovie
+    if m.video.state = "paused" then m.video.control = "resume"
+  end if
+  m.top.findNode("seekPreview").visible = false
+  m.top.findNode("seekFrame").uri = ""
+  m.top.findNode("seekCommitTimer").control = "stop"
+  m.top.findNode("seekPreviewTimer").control = "stop"
+  m.seekTarget = invalid
 end sub

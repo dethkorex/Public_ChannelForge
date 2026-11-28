@@ -28,6 +28,51 @@ class CoreTests(unittest.TestCase):
             self.assertFalse(app.channel_number_availability("7")["available"])
         request.assert_not_called()
 
+    def test_movie_seek_preview_requires_an_active_viewer_without_starting_an_encoder(self):
+        with mock.patch.object(app, "FFMPEG_SESSIONS", {}), mock.patch.object(app.subprocess, "run") as process:
+            with self.assertRaises(FileNotFoundError):
+                app.movie_seek_preview("a" * 24, "30", "b" * 32)
+        process.assert_not_called()
+
+    def test_movie_seek_preview_is_bounded_cached_and_does_not_expose_source_credentials(self):
+        identity, viewer = "a" * 24, "b" * 32
+        session = {"on_demand": True, "channel_id": "vault-" + identity,
+                   "movie_viewers": {viewer: app.time.monotonic()}, "process": mock.Mock(poll=lambda: None)}
+        image = b"\xff\xd8fixture-jpeg\xff\xd9"
+        with tempfile.TemporaryDirectory() as cache, mock.patch.object(app, "POSTER_CACHE_DIR", Path(cache)), \
+                mock.patch.object(app, "FFMPEG_SESSIONS", {"test": session}), \
+                mock.patch.object(app, "vault_source", return_value={"duration_ms": 120000}), \
+                mock.patch.object(app, "encoder_source", return_value=("https://media.invalid/?secret=fixture", [], "fixture")), \
+                mock.patch.object(app, "ffmpeg_path", return_value="ffmpeg"), \
+                mock.patch.object(app.subprocess, "run", return_value=mock.Mock(returncode=0, stdout=image)) as run:
+            self.assertEqual(app.movie_seek_preview(identity, "37", viewer), image)
+            self.assertEqual(app.movie_seek_preview(identity, "39", viewer), image)
+            run.assert_called_once()
+            command = run.call_args.args[0]
+            self.assertEqual(command[command.index("-ss") + 1], "30")
+            self.assertEqual(run.call_args.kwargs["timeout"], 8)
+            with self.assertRaises(FileNotFoundError):
+                app.movie_seek_preview(identity, "120", viewer)
+            with self.assertRaises(FileNotFoundError):
+                app.movie_seek_preview(identity, "0", "c" * 32)
+            with self.assertRaises(app.EncoderCapacityError):
+                app.movie_seek_preview(identity, "80", viewer)
+
+    def test_movie_seek_preview_timeout_is_sanitized_and_releases_its_slot(self):
+        identity, viewer = "a" * 24, "b" * 32
+        session = {"on_demand": True, "channel_id": "vault-" + identity,
+                   "movie_viewers": {viewer: app.time.monotonic()}, "process": mock.Mock(poll=lambda: None)}
+        with tempfile.TemporaryDirectory() as cache, mock.patch.object(app, "POSTER_CACHE_DIR", Path(cache)), \
+                mock.patch.object(app, "FFMPEG_SESSIONS", {"test": session}), \
+                mock.patch.object(app, "vault_source", return_value={"duration_ms": 120000}), \
+                mock.patch.object(app, "encoder_source", return_value=("private-source", [], "secret")), \
+                mock.patch.object(app, "ffmpeg_path", return_value="ffmpeg"), \
+                mock.patch.object(app.subprocess, "run", side_effect=app.subprocess.TimeoutExpired("secret", 8)):
+            with self.assertRaisesRegex(ValueError, "^Movie preview is temporarily unavailable.$"):
+                app.movie_seek_preview(identity, "37", viewer)
+        self.assertTrue(app.MOVIE_PREVIEW_SLOT.acquire(blocking=False))
+        app.MOVIE_PREVIEW_SLOT.release()
+
     def test_number_availability_checks_owner_without_sending_credentials_to_the_browser(self):
         settings = {**app.config(), "directory_url": app.DEFAULT_DIRECTORY_URL,
                     "creator_id": "a"*32, "creator_key": "fixture-key"}

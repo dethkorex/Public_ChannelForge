@@ -4899,6 +4899,66 @@ def vault_source(item_id: str) -> dict:
     raise FileNotFoundError("Vault movie was not found.")
 
 
+MOVIE_PREVIEW_SLOT = threading.BoundedSemaphore(1)
+
+
+def movie_seek_preview(item_id: str, seconds: str, viewer: str) -> bytes:
+    """A bounded still-frame request from an existing movie viewer, never a tune."""
+    if not LIVE_VIEWER_ID.fullmatch(viewer) or not seconds.isdecimal() or len(seconds) > 7:
+        raise FileNotFoundError
+    now = time.monotonic()
+    with LOCK:
+        session = next((entry for entry in FFMPEG_SESSIONS.values()
+                        if entry.get("on_demand") and entry.get("channel_id") == f"vault-{item_id}"
+                        and now - entry.get("movie_viewers", {}).get(viewer, float("-inf")) < MOVIE_VIEWER_TTL
+                        and entry["process"].poll() in (None, 0)), None)
+    if session is None:
+        raise FileNotFoundError
+    item = vault_source(item_id)
+    duration = int(item.get("duration_ms", 0)) // 1000
+    target = int(seconds)
+    if duration <= 0 or target >= duration:
+        raise FileNotFoundError
+    target -= target % 10
+    cache = POSTER_CACHE_DIR / "seek-previews"
+    filename = cache / f"{item_id}-{duration}-{target}.jpg"
+    if filename.is_file() and time.time() - filename.stat().st_mtime < 600:
+        return filename.read_bytes()
+    if not MOVIE_PREVIEW_SLOT.acquire(timeout=1):
+        raise EncoderCapacityError("Movie preview is busy. Try again shortly.")
+    try:
+        if filename.is_file() and time.time() - filename.stat().st_mtime < 600:
+            return filename.read_bytes()
+        with LOCK:
+            if now - session.get("preview_at", float("-inf")) < 1:
+                raise EncoderCapacityError("Movie preview is busy. Try again shortly.")
+            session["preview_at"] = now
+        source, options, _secret = encoder_source(item)
+        command = [ffmpeg_path(), "-hide_banner", "-loglevel", "error", "-nostdin", "-threads", "1",
+                   "-ss", str(target), *options, "-i", source, "-map", "0:v:0", "-an", "-sn",
+                   "-vf", "scale=320:180:force_original_aspect_ratio=decrease,pad=320:180:(ow-iw)/2:(oh-ih)/2",
+                   "-frames:v", "1", "-threads", "1", "-map_metadata", "-1", "-q:v", "5",
+                   "-fs", "262144", "-f", "image2pipe", "-c:v", "mjpeg", "pipe:1"]
+        try:
+            result = subprocess.run(command, capture_output=True, timeout=8,
+                                    creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0)
+        except (OSError, subprocess.TimeoutExpired):
+            raise ValueError("Movie preview is temporarily unavailable.") from None
+        image = result.stdout
+        if result.returncode or not image.startswith(b"\xff\xd8") or len(image) > 262144:
+            raise ValueError("Movie preview is temporarily unavailable.")
+        cache.mkdir(parents=True, exist_ok=True)
+        # Keep at most 128 small JPEGs, independently of the video segment cache.
+        for old in sorted(cache.glob("*.jpg"), key=lambda entry: entry.stat().st_mtime)[:-127]:
+            old.unlink(missing_ok=True)
+        temporary = filename.with_suffix(".tmp")
+        temporary.write_bytes(image)
+        temporary.replace(filename)
+        return image
+    finally:
+        MOVIE_PREVIEW_SLOT.release()
+
+
 def playback_error(channel_id: str) -> str:
     with LOCK:
         failure = PLAYBACK_ERRORS.get(channel_id)
@@ -5328,6 +5388,9 @@ class Handler(BaseHTTPRequestHandler):
                 image_type = query.get("type", ["Primary"])[0]
                 if not re.fullmatch(r"[a-f0-9]{24}", item_id):
                     raise FileNotFoundError
+                if image_type == "Frame":
+                    image = movie_seek_preview(item_id, query.get("at", [""])[0], query.get("viewer", [""])[0])
+                    return self.send_bytes(200, image, "image/jpeg", {"Cache-Control": "private, max-age=60"})
                 item = vault_source(item_id)
                 artwork = {"Primary": ("thumb", 480), "Backdrop": ("art", 720)}.get(image_type)
                 if artwork is None:

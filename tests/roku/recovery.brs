@@ -233,6 +233,11 @@ sub main()
   m.homeLive = focusTarget(false)
   verify(onKeyEvent("left", true) and m.sideItems.focused, "Left from Watch Live reaches the sidebar")
   verify(onKeyEvent("back", true) and m.top.exitRequested, "Back from Home requests a normal app exit")
+  movieUrl = "https://relay.example/studio/" + String(16, "a") + "/vault/" + String(24, "b") + ".m3u8"
+  preview = moviePreviewUrl(movieUrl, "viewer", 37)
+  verify(Instr(1, preview, "/studio/" + String(16,"a") + "/api/public/movie-art?type=Frame&id=") > 0, "Seek thumbnail retains its Studio relay scope")
+  verify(Instr(1, preview, "&at=37&viewer=viewer") > 0, "Seek thumbnail carries target time and active viewer lease")
+  verify(moviePreviewUrl("https://relay.example/exports/guide.xml", "viewer", 37) = "", "Guide URLs cannot become movie thumbnail requests")
   print "PASS Roku discovery and recovery"
 end sub
 
