@@ -4,6 +4,15 @@ sub Main(args as dynamic)
   screen.SetMessagePort(port)
   input = CreateObject("roInput")
   input.SetMessagePort(port)
+  device = CreateObject("roDeviceInfo")
+  device.SetMessagePort(port)
+  device.EnableLowGeneralMemoryEvent(true)
+  memory = CreateObject("roAppMemoryMonitor")
+  if memory <> invalid
+    memory.SetMessagePort(port)
+    memory.EnableMemoryWarningEvent(true)
+    print "[ChannelForge] App memory limits: "; FormatJson(memory.GetChannelMemoryLimit())
+  end if
   scene = screen.CreateScene("MainScene")
   screen.Show()
   healthStore = CreateObject("roRegistrySection", "ChannelForgeHealth")
@@ -15,6 +24,15 @@ sub Main(args as dynamic)
   scene.deepLinkRequest = args
   while true
     message = wait(1000, port)
+    if type(message) = "roAppMemoryNotificationEvent" or type(message) = "roAppMemoryMonitorEvent"
+      if memory <> invalid
+        print "[ChannelForge] Memory percent: "; memory.GetMemoryLimitPercent(); " available KB: "; memory.GetChannelAvailableMemory()
+        if memory.GetMemoryLimitPercent() >= 80 then scene.memoryPressure = true
+      end if
+    else if type(message) = "roDeviceInfoEvent"
+      info = message.GetInfo()
+      if info.generalMemoryLevel = "low" or info.generalMemoryLevel = "critical" then scene.memoryPressure = true
+    end if
     if scene.exitRequested
       sendLiveDeparture(scene.liveDepartureUrl)
       sendAlphaShutdown(scene.alphaHealth)
@@ -99,7 +117,6 @@ function postAlphaReport(payload as string, port as object) as dynamic
   if type(report) <> "roAssociativeArray" or report.platform <> "roku" or report.component <> "tv" then return invalid
   transfer = CreateObject("roUrlTransfer")
   transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
-  transfer.InitClientCertificates()
   transfer.SetUrl("https://channelforge-directory.fresh-anorak.workers.dev/v1/diagnostics/exit")
   transfer.AddHeader("Content-Type", "application/json")
   transfer.SetMessagePort(port)

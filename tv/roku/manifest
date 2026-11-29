@@ -4,6 +4,7 @@ minor_version=6
 build_version=6
 channelforge_version=4.6.6
 supports_input_launch=1
+rsg_version=1.3
 ui_resolutions=fhd
 mm_icon_focus_fhd=pkg:/images/channel-icon-fhd.png
 mm_icon_focus_hd=pkg:/images/channel-icon-hd.png

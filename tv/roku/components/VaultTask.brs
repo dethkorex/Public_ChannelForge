@@ -17,7 +17,7 @@ sub load()
       if GetInterface(value, "ifString") <> invalid and value <> "" then query += "&" + name + "=" + encoder.Escape(value)
     end for
   end if
-  transfer = CreateObject("roUrlTransfer") : transfer.SetCertificatesFile("common:/certs/ca-bundle.crt") : transfer.InitClientCertificates() : transfer.SetUrl(m.top.url + joiner + query)
+  transfer = CreateObject("roUrlTransfer") : transfer.SetCertificatesFile("common:/certs/ca-bundle.crt") : transfer.SetUrl(m.top.url + joiner + query)
   transfer.EnableEncodings(true)
   transfer.SetMinimumTransferRate(128, 10)
   port = CreateObject("roMessagePort")

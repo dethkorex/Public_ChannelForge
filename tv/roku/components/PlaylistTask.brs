@@ -4,7 +4,6 @@ end sub
 function readPlaylist(address as string) as string
   transfer = CreateObject("roUrlTransfer")
   transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
-  transfer.InitClientCertificates()
   transfer.EnableEncodings(true)
   transfer.SetMinimumTransferRate(128, 6)
   transfer.SetUrl(address)

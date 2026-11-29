@@ -169,12 +169,20 @@ sub init()
   m.deepLinkTimer = m.top.findNode("deepLinkTimer")
   m.deepLinkTimer.observeField("fire", "deepLinkTimedOut")
   m.top.observeField("deepLinkRequest", "deepLinkRequested")
+  m.top.observeField("memoryPressure", "releaseOffscreenArtwork")
   m.creatorUrl = ""
   m.creatorId = ""
   m.movieKeys = {}
   m.pairBase = CreateObject("roRegistrySection", "ChannelForge").Read("creator_url")
   m.qualityKbps = Int(Val(CreateObject("roRegistrySection", "ChannelForge").Read("quality_kbps")))
   refreshCatalog()
+end sub
+sub releaseOffscreenArtwork()
+  ' These textures are restored from current catalog data when their pages open.
+  ' Do not discard the current playback, guide, bookmarks, or Studio routes.
+  if not m.home.visible then m.top.findNode("homeArt").uri = ""
+  if not m.livePresentation.visible then m.programArt.uri = ""
+  if not m.seekPreview.visible then m.top.findNode("seekFrame").uri = ""
 end sub
 sub refreshCatalog()
   if m.guide.visible and not m.home.visible then updateGuideArtwork()

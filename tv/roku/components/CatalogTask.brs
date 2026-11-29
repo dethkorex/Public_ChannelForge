@@ -60,7 +60,6 @@ function loadCatalog(address as string) as object
   if address = "" then return invalid
   transfer = CreateObject("roUrlTransfer")
   transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
-  transfer.InitClientCertificates()
   transfer.EnableEncodings(true)
   transfer.SetUrl(address)
   messages = CreateObject("roMessagePort")

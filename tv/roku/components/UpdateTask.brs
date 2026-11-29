@@ -33,7 +33,6 @@ end function
 function requestMetadata(address as string) as object
   transfer = CreateObject("roUrlTransfer")
   transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
-  transfer.InitClientCertificates()
   transfer.SetUrl(address)
   transfer.AddHeader("User-Agent", "ChannelForge-TV-Roku")
   messages = CreateObject("roMessagePort")

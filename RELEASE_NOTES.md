@@ -9,6 +9,7 @@
 - Studio starts channel creation with the name, number, rating, resolution and bitrate together. Number availability is checked while typing and before proceeding to content selection.
 - Deleted channels release their public number. Reservations for channels that remain offline for seven days expire; a short outage keeps the number reserved.
 - Fire TV and Android Check for Update rechecks the current release rather than reopening a cached update result.
+- Roku uses the current SceneGraph observer model and responds to memory pressure by releasing offscreen artwork.
 - Roku keeps a small diagnostics queue and retries a report after a missed shutdown upload. Reports contain allowlisted technical metrics only.
 - Existing Studio keys, directory registration and accepted relay routes are retained. This update does not replace the relay enrollment or publishing system.
 
