@@ -14,6 +14,27 @@ from tests.creator_fixture import app
 
 
 class CoreTests(unittest.TestCase):
+    def test_vps_directory_migration_preserves_identity_and_initial_registration_secret(self):
+        secret='c'*64
+        old=app.PREVIOUS_DIRECTORY_URL
+        namespace=app.hashlib.sha256(old.encode()).hexdigest()[:24]
+        record=app.DATA_DIR/f'directory-registration-{namespace}.json'
+        app.atomic_json(record,{'directory':old,'secret':secret})
+        self.addCleanup(record.unlink,missing_ok=True)
+        app.atomic_json(app.CONFIG_FILE,{'directory_url':old,'creator_id':'a'*32,'creator_key':'b'*64,'managed_relay':True})
+        migrated=app.config()
+        self.assertEqual(migrated['directory_url'],app.DEFAULT_DIRECTORY_URL)
+        self.assertEqual((migrated['creator_id'],migrated['creator_key']),('a'*32,'b'*64))
+        self.assertEqual(app.registration_key(app.DEFAULT_DIRECTORY_URL),secret)
+
+    def test_directory_outage_keeps_the_direct_relay_identity_proof_available(self):
+        origin='https://relay.example.ts.net/studio/'+'a'*16
+        app.atomic_json(app.DATA_DIR/'managed-community-relay.json',{'creator_id':'a'*32,'profile':{'origin':origin}})
+        self.addCleanup((app.DATA_DIR/'managed-community-relay.json').unlink,missing_ok=True)
+        app.atomic_json(app.CONFIG_FILE,{'creator_id':'a'*32,'creator_key':'b'*64})
+        with mock.patch.object(app,'directory_request',side_effect=ValueError('Directory unavailable')):
+            self.assertIsNone(app.enrolled_relay_probe(origin,'identity','a'*12))
+
     def setUp(self):
         app.DATA_DIR.mkdir(parents=True, exist_ok=True)
         app.atomic_json(app.CONFIG_FILE, {"plex_url": "http://127.0.0.1:32400", "plex_token": "test", "guide_hours": 2, "port": 8787, "bind_host": "127.0.0.1", "public_url": ""})

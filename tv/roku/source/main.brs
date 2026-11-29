@@ -117,7 +117,7 @@ function postAlphaReport(payload as string, port as object) as dynamic
   if type(report) <> "roAssociativeArray" or report.platform <> "roku" or report.component <> "tv" then return invalid
   transfer = CreateObject("roUrlTransfer")
   transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
-  transfer.SetUrl("https://channelforge-directory.fresh-anorak.workers.dev/v1/diagnostics/exit")
+  transfer.SetUrl("https://channelforge-vps.tailb58ce4.ts.net/directory/v1/diagnostics/exit")
   transfer.AddHeader("Content-Type", "application/json")
   transfer.SetMessagePort(port)
   clean = {platform:"roku", component:"tv", app:report.app, report_type:"exit"}

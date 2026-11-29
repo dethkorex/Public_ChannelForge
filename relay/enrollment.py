@@ -232,7 +232,7 @@ class Enrollment:
                 db.execute("DELETE FROM pending_enrollment WHERE studio=?", (studio,))
         request = Request(f"{origin}/api/public/origin?{param}={nonce}", headers={"Cache-Control": "no-cache"})
         start = time.monotonic()
-        with probe_opener.open(request, timeout=1 if kind == "sample" else 3) as response:
+        with probe_opener.open(request, timeout=3) as response:
             if kind == "identity":
                 result = json.loads(response.read(513))
                 instance = result.get("instance") if isinstance(result, dict) else None
@@ -244,13 +244,13 @@ class Enrollment:
                 raise ValueError("Invalid Studio bandwidth sample.")
             digest = sha256()
             remaining = size
-            while remaining and time.monotonic() - start <= 1:
+            while remaining and time.monotonic() - start <= 3:
                 data = response.read1(min(remaining, 16 * 1024))
                 if not data:
                     break
                 remaining -= len(data)
                 digest.update(data)
-            if remaining or time.monotonic() - start > 1:
+            if remaining or time.monotonic() - start > 3:
                 return 503, {"error": "The relay could not transfer the Studio test sample in time."}
             return 200, {"sha256": digest.hexdigest()}
 

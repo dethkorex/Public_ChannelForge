@@ -915,7 +915,7 @@ end sub
 sub requestCatalog()
   if m.catalogLoading then return
   m.catalogLoading = true
-  task = CreateObject("roSGNode", "CatalogTask") : task.url = "https://channelforge-directory.fresh-anorak.workers.dev/v1/catalog" : task.fallbackUrl = "https://raw.githubusercontent.com/dethkorex/Public_ChannelForge/main/directory/catalog.json" : task.observeField("content", "catalogLoaded")
+  task = CreateObject("roSGNode", "CatalogTask") : task.url = "https://channelforge-vps.tailb58ce4.ts.net/directory/v1/catalog" : task.fallbackUrl = "https://raw.githubusercontent.com/dethkorex/Public_ChannelForge/main/directory/catalog.json" : task.observeField("content", "catalogLoaded")
   if m.directoryRows <> invalid
     task.previousRows = m.directoryRows
     task.hasPrevious = true

@@ -13,7 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
 final class AlphaDiagnostics {
-    private static final String ENDPOINT = "https://channelforge-directory.fresh-anorak.workers.dev/v1/diagnostics/exit";
+    private static final String ENDPOINT = "https://channelforge-vps.tailb58ce4.ts.net/directory/v1/diagnostics/exit";
     private static final String[] METRICS = ("sdk firstFrameMs width height postStartRebuffers postStartRebufferMs retries "
             + "playerErrorCode httpError segment_loads segment_errors manifest_errors slowest_segment_ms slowest_manifest_ms "
             + "videoBitrateBps renderedFrames droppedFrames bandwidthEstimateBps segment_rate_bps relay_cache_hits relay_cache_misses "

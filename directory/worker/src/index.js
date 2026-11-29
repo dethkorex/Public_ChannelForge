@@ -49,7 +49,7 @@ function isSupportedCreator(version) {
 }
 
 function publicCreator(value) {
-  const {key_hash, failures, cinema_protocol, channel_inventory, inventory_verified_at, ...visible} = value;
+  const {key_hash, failures, cinema_protocol, channel_inventory, inventory_verified_at, verified_creator_version, version_verified_at, ...visible} = value;
   const version = text(visible.creator_version);
   const verified = /^v?\d+\.\d+\.\d+$/.test(version)
     ? isSupportedCreator(version) : cinema_protocol === "paged";
@@ -225,6 +225,8 @@ async function ownerRelay(request,env,index,now) {
     headers:{authorization:'Bearer '+env.RELAY_ENROLL_TOKEN,'content-type':'application/json'},
     body:JSON.stringify({studio:id,kind:body.action==='repair'?'admin_rebind':'admin_status',registered_origin:origin,...(body.action==='repair'?{expected_owner:body.expected_owner}:{})})});
   const value=await readBody(response);
+  if(response.ok&&body.action==='check'&&value.origin_healthy&&/^\d+\.\d+\.\d+$/.test(value.actual_version||''))
+    await index.checked('creator:'+id,current.generation,true,{version:value.actual_version},now);
   if(response.ok&&body.action==='repair')await index.recordOwnerOperation({kind:'relay',creator:id,action:'relay_assignment_repaired',reason:'Owner repaired an offline legacy assignment; the existing key and slot were retained.'},now);
   return json(value,response.status);
 }
@@ -526,7 +528,7 @@ export default {
           const creators=entries.rows.filter(r=>r.profile).map(r=>{
             const p=JSON.parse(r.profile), visible=catalogEntry(r,p,now,gracePeriod(env));
             const required=updateRequired(env,p.creator_version);
-            return {...publicCreator(p),channel_inventory:p.channel_inventory||[],last_heartbeat:r.heartbeat||0,online:visible.online&&!required,state:required?'Update not verified':visible.state,last_ok:visible.last_ok,last_origin_success:p.inventory_verified_at||p.last_ok||0,update_required:required,required_creator_version:text(env.MINIMUM_CREATOR_VERSION),
+            return {...publicCreator(p),channel_inventory:p.channel_inventory||[],last_heartbeat:r.heartbeat||0,online:visible.online&&!required,state:required?'Update not verified':visible.state,last_ok:visible.last_ok,last_origin_success:p.inventory_verified_at||p.last_ok||0,verified_creator_version:p.verified_creator_version||'',version_verified_at:p.version_verified_at||0,update_required:required,required_creator_version:text(env.MINIMUM_CREATOR_VERSION),
               platform_removed:snapshot.restrictions.some(m=>m.creator===p.id&&!m.channel&&m.action==='remove')};
           });
           for(const target of snapshot.targets) {

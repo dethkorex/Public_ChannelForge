@@ -7,8 +7,8 @@ dependencies {
 }
 
 def directoryUrl = providers.gradleProperty('channelForgeCatalogUrl')
-    .getOrElse('https://channelforge-directory.fresh-anorak.workers.dev/v1/catalog')
-if (!(directoryUrl ==~ /https:\/\/[A-Za-z0-9.:-]+\/v1\/catalog/)) {
+    .getOrElse('https://channelforge-vps.tailb58ce4.ts.net/directory/v1/catalog')
+if (!(directoryUrl ==~ /https:\/\/[A-Za-z0-9.:-]+\/(?:directory\/)?v1\/catalog/)) {
     throw new GradleException('channelForgeCatalogUrl must be an HTTPS /v1/catalog URL')
 }
 def relayRoute = providers.gradleProperty('channelForgeRelayRoute').getOrElse('')
@@ -28,8 +28,8 @@ android {
         ]
         minSdk 21
         targetSdk 35
-        versionCode 410
-        versionName '4.6.9'
+        versionCode 411
+        versionName '4.6.10'
         buildConfigField 'String', 'GITHUB_RELEASES_API', '"https://api.github.com/repos/dethkorex/Public_ChannelForge/releases/latest"'
         buildConfigField 'String', 'DIRECTORY_URL', '"' + directoryUrl + '"'
         buildConfigField 'String', 'DIRECTORY_FALLBACK_URL', '"https://raw.githubusercontent.com/dethkorex/Public_ChannelForge/main/directory/catalog.json"'

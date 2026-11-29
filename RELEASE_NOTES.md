@@ -1,9 +1,11 @@
-# ChannelForge Alpha 4.6.9
+# ChannelForge Alpha 4.6.10
 
-## Studio library picker — Windows and Linux
+## VPS directory recovery and direct connections
 
-- **One card per movie in Search all matching libraries.** Matching movie titles and release years are combined, with your own server’s copy preferred over a shared-server copy. Shared-only movies remain available, and remakes from different years stay separate.
-- **Your chosen copy keeps its own artwork and playback source.** Specific-library browsing still lets you select that library’s copy. Existing saved channels are not rewritten.
-- **Update in Studio → System → Check for updates.** Install the verified package and reopen Studio. Existing Studio identity, relay private key, assigned VPS route, channels, schedules, library connections and settings are retained.
+- ChannelForge's directory database, creator registration, health checks, moderation and channel-number reservations now run on the VPS. Existing Studio identities and key-verification records were migrated.
+- Updated Studio and TV apps connect directly to the VPS directory. Older installed apps continue through the compatibility address. Studio automatically recognizes the previous official directory address and retains its creator ID, directory key, saved relay key and assigned route.
+- Studio can verify its existing media route directly during a control-service outage. The relay bandwidth proof allows realistic transfer time for the supported broadcast rates, reducing false connection failures.
+- Admin distinguishes a verified running origin version from the retained directory record. An unreachable creator's running version remains unverified.
+- The VPS has bounded database growth, diagnostic retention, hourly rotated backups, journal limits and low-space protection. Cleanup preserves creator credentials and relay assignments.
 
-This is a Studio picker patch. The suite packages carry the same release number; this patch does not change viewer playback or the relay transport. Public broadcasting still requires Studio 4.6.8 or later; 4.6.8 creators are not taken offline by this release. The private owner Admin app is not included in public downloads.
+Update from System → Check for updates and reopen Studio. Keep existing channels and keys. Public broadcasting still requires Studio 4.6.8 or later; this release does not raise that minimum. A Studio must be running on its host PC and its media source must be available to broadcast. No new physical device compatibility is claimed by this server migration.

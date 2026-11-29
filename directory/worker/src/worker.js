@@ -272,6 +272,7 @@ export class StudioIndex extends DurableObject {
     if (observed.version) profile.creator_version = observed.version;
     if (observed.cinemaProtocol) profile.cinema_protocol = observed.cinemaProtocol;
     if (healthy) {
+      if(observed.version){profile.verified_creator_version=observed.version;profile.version_verified_at=now;}
       this.expireChannelNumbers(now);
       if (observed.inventory) {
         for (const channel of observed.inventory) {

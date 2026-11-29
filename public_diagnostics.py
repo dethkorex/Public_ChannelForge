@@ -10,7 +10,7 @@ import urllib.request
 from diagnostic_metrics import clean_report
 
 
-REPORT_URL = "https://channelforge-directory.fresh-anorak.workers.dev/v1/diagnostics/exit"
+REPORT_URL = "https://channelforge-vps.tailb58ce4.ts.net/directory/v1/diagnostics/exit"
 
 
 class PublicDiagnostics:

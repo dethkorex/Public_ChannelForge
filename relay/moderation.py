@@ -15,7 +15,7 @@ from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError
 import xml.etree.ElementTree as ET
 
-DIRECTORY = 'https://channelforge-directory.fresh-anorak.workers.dev'
+DIRECTORY = os.environ.get('CHANNELFORGE_DIRECTORY_URL', 'https://channelforge-directory.fresh-anorak.workers.dev').rstrip('/')
 ROOT = Path('/var/lib/channelforge-moderation')
 LIMIT = 8*1024*1024
 

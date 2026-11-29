@@ -54,7 +54,7 @@ from windows_distribution import clean_windows_update_cache, published_hash, rel
 
 APP_NAME = "Public_ChannelForge"
 APP_TITLE = "ChannelForge Studio"
-VERSION = "4.6.9"
+VERSION = "4.6.10"
 DISCOVERY_VERSION = VERSION.partition("-")[0]
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8787
@@ -89,7 +89,8 @@ DEFAULT_CHANNEL_ARTWORK = {"logo_asset_id": "builtin-studio-studio-logo",
                            "corner_bug_asset_id": "builtin-studio-studio-corner-bug"}
 RELAY_JOB = None
 CHECKED_RELAY_PORTS = set()
-DEFAULT_DIRECTORY_URL = "https://channelforge-directory.fresh-anorak.workers.dev"
+DEFAULT_DIRECTORY_URL = "https://channelforge-vps.tailb58ce4.ts.net/directory"
+PREVIOUS_DIRECTORY_URL = "https://channelforge-directory.fresh-anorak.workers.dev"
 OLD_DIRECTORY_URL = "https://directory.channelforge.tv"
 RELAY_SLOT_PATH = r"/studio/[a-f0-9]{16}"
 MEDIA_EXTENSIONS = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".ts", ".m2ts", ".mpg", ".mpeg", ".wmv", ".flv"}
@@ -415,7 +416,7 @@ def config(public: bool = False) -> dict:
         value = {}
     directory_url = str(value.get("directory_url", "")).strip().rstrip("/")
     legacy_directory = directory_url == OLD_DIRECTORY_URL
-    if legacy_directory or not directory_url:
+    if legacy_directory or not directory_url or directory_url == PREVIOUS_DIRECTORY_URL:
         directory_url = DEFAULT_DIRECTORY_URL
     result = {
         "plex_url": str(value.get("plex_url", "http://127.0.0.1:32400")).rstrip("/"),
@@ -537,6 +538,11 @@ def directory_request(method: str, path: str, payload: dict | None = None, key: 
 
 def registration_key(directory_url: str) -> str:
     """Keep a lost first registration response from stranding a published slug."""
+    if directory_url == DEFAULT_DIRECTORY_URL:
+        previous = DATA_DIR / f"directory-registration-{hashlib.sha256(PREVIOUS_DIRECTORY_URL.encode()).hexdigest()[:24]}.json"
+        saved = load_json(previous, {})
+        if isinstance(saved, dict) and saved.get("directory") == PREVIOUS_DIRECTORY_URL and re.fullmatch(r"[a-f0-9]{64}", str(saved.get("secret", ""))):
+            return saved["secret"]
     namespace = hashlib.sha256(directory_url.encode()).hexdigest()[:24]
     path = DATA_DIR / f"directory-registration-{namespace}.json"
     with LOCK:
@@ -672,7 +678,7 @@ def publish_studio(payload: dict) -> dict:
         changes = {}
         if payload.get("directory_url"):
             new_directory = str(payload["directory_url"]).strip().rstrip("/")
-            if new_directory == OLD_DIRECTORY_URL:
+            if new_directory in {OLD_DIRECTORY_URL, PREVIOUS_DIRECTORY_URL}:
                 new_directory = DEFAULT_DIRECTORY_URL
             if new_directory != str(previous.get("directory_url", DEFAULT_DIRECTORY_URL)).rstrip("/"):
                 changes.update({"creator_id": "", "creator_key": ""})
@@ -3028,7 +3034,9 @@ def enrolled_relay_probe(origin: str, kind: str, nonce: str) -> dict | None:
             return None
         return directory_request("POST", route, {"kind": kind, "nonce": nonce}, secret, timeout=5)
     except ValueError:
-        return {}
+        # The tunnel may still be healthy during a directory/control outage.
+        # Fall back to the nonce/instance proof on this exact saved media route.
+        return None
 
 
 def relay_reaches_this_creator(origin: str) -> bool:
@@ -3051,7 +3059,7 @@ def relay_transfers_media(origin: str, *, hd: bool = False) -> bool:
     request = urllib.request.Request(f"{origin}/api/public/origin?sample={challenge}",
                                      headers={"Accept": "application/octet-stream", "Cache-Control": "no-cache"})
     # A full sample represents at least one second at the live HD advertised peak (4 Mbps).
-    size, timeout = (len(RELAY_MEDIA_SAMPLE), 1.0) if hd else (128 * 1024, 2.0)
+    size, timeout = (len(RELAY_MEDIA_SAMPLE), 3.0) if hd else (128 * 1024, 2.0)
     deadline = time.monotonic() + timeout
     with LOCK:
         RELAY_MEDIA_CHALLENGES[challenge] = size
@@ -3059,6 +3067,7 @@ def relay_transfers_media(origin: str, *, hd: bool = False) -> bool:
         probe = enrolled_relay_probe(origin, "sample", challenge)
         if probe is not None:
             return probe.get("sha256") == hashlib.sha256(RELAY_MEDIA_SAMPLE[:size]).hexdigest()
+        deadline = time.monotonic() + timeout
         with urllib.request.urlopen(request, timeout=timeout) as response:
             if (response.geturl() != request.full_url or response.headers.get_content_type() != "application/octet-stream"
                     or response.headers.get("Content-Length") != str(size)):

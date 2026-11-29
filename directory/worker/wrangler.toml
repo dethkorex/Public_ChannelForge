@@ -1,5 +1,5 @@
 name = "channelforge-directory"
-main = "src/worker.js"
+main = "src/edge-proxy.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
 
@@ -19,10 +19,11 @@ binding = "CREATORS"
 id = "6e554e6b39ca49e7abda650fe56dab8e"
 
 [triggers]
-crons = ["*/2 * * * *"]
+crons = []
 
 [vars]
 OFFLINE_AFTER_SECONDS = "360"
 MINIMUM_CREATOR_VERSION = "4.6.8"
 MODERATION_INSTALLER = "relay:moderation-installer-v4"
 RELAY_ENROLL_URL = "https://channelforge-vps.tailb58ce4.ts.net/internal/enroll"
+VPS_DIRECTORY_URL = "https://channelforge-vps.tailb58ce4.ts.net/directory"

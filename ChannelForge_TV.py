@@ -28,9 +28,9 @@ from linux_runtime import (
 from release_metadata import read_latest_release, version_tuple
 from windows_distribution import clean_windows_update_cache, published_hash, verified_download, verified_windows_setup, windows_setup_asset, windows_update_cache
 
-VERSION = "4.6.9"
+VERSION = "4.6.10"
 VERSION_LABEL = f"Alpha Version {VERSION.removesuffix('.0')}"
-DIRECTORY = "https://channelforge-directory.fresh-anorak.workers.dev/v1/catalog"
+DIRECTORY = "https://channelforge-vps.tailb58ce4.ts.net/directory/v1/catalog"
 DIRECTORY_FALLBACK = "https://raw.githubusercontent.com/dethkorex/Public_ChannelForge/main/directory/catalog.json"
 LOCAL_CREATOR = "http://127.0.0.1:8787"
 UPDATE_DIR = (Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "public-channelforge" / "updates"
