@@ -104,6 +104,8 @@ jobs:
           bash -n uninstall.sh
           /usr/bin/python3 -Es Public_ChannelForge.py --help
           /usr/bin/python3 -Es -c 'import ChannelForge_TV; assert ChannelForge_TV.resource("web/hls.min.js").is_file()'
+      - name: Verify upgrade retains Studio relay keys and channels
+        run: /usr/bin/python3 -Es scripts/verify_linux_upgrade.py release --previous 4.6.8
       - name: Inspect Debian package
         run: dpkg-deb --info release/Public_ChannelForge-*-linux-all.deb
       - name: Inspect Arch package
