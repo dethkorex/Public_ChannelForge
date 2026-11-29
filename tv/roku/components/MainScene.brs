@@ -2393,8 +2393,8 @@ sub hideMoviePreview()
     if m.video.state = "paused" then m.video.control = "resume"
   end if
   m.top.findNode("seekPreview").visible = false
+  m.seekTarget = invalid
   m.top.findNode("seekFrame").uri = ""
   m.top.findNode("seekCommitTimer").control = "stop"
   m.top.findNode("seekPreviewTimer").control = "stop"
-  m.seekTarget = invalid
 end sub
