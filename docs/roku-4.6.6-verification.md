@@ -22,7 +22,7 @@ Recorded 28 November 2026. This candidate is not a public Store release.
 ## Remaining checks / limits
 
 - Re-run Store Static Analysis and App Behavior Analysis on the package with the required RSG 1.3 manifest and memory monitoring before submission.
-- Final screenshots, signed package and movie/live deep-link test parameters were saved in the Store portal. The first static analysis identified the missing RSG 1.3 flag; that finding is being corrected before resubmission.
+- Final screenshots, signed package and movie/live deep-link test parameters were saved in the Store portal. The corrected signed package was re-uploaded after physical navigation, Home Back exit, movie seek preview, and Store mediaType=live deep-link playback checks on RSG 1.3. The replacement passed static analysis with no blocking errors. Four conditional warnings remain: pre-Home dialog beacons (no pre-Home dialog exists) and voice email/PIN keyboards (the app only uses search and optional URL entry). App Behavior Analysis is queued for the replacement.
 - Normal Home Back exit was physically verified (EXIT_USER_NAV), with shutdown diagnostics HTTP 204.
 - Private workflow 46204046614 passed an off-network IPv4 relay playback check from a GitHub-hosted Ubuntu runner. This establishes that network path, not every viewer network or Roku model.
 - Movie queries reported zero decoded width/height, so the device API did not establish measured 720p output. Full-length playback and recovery during a deliberately interrupted remote route remain unverified in this pass.
