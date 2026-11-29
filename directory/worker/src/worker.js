@@ -58,6 +58,7 @@ export class StudioIndex extends DurableObject {
   securityConnection(id,ip,now) { return this.moderation.connection(id,ip,now); }
   securityConnections(id,now) { return this.moderation.connections(id,now); }
   relayAcknowledge(body,now) { return this.moderation.acknowledge(body,now); }
+  recordOwnerOperation(body,now) { this.moderation.audit(body,now);return {ok:true}; }
 
   rememberLegacyNumbers(key, inventory) {
     if (!Array.isArray(inventory) || this.sql.exec("SELECT 1 FROM managed_channel_numbers WHERE key=?", key).toArray().length) return;

@@ -13,4 +13,6 @@ tv/firetv/app/build/
 directory/worker/node_modules/
 directory/worker/.wrangler/
 directory/*.db
+# Private owner console is installed separately and never shipped to creators.
+/owner_admin/
 

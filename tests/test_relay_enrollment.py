@@ -25,6 +25,36 @@ def public_key(value):
 
 
 class RelayEnrollmentTests(unittest.TestCase):
+    def test_owner_rebind_preserves_existing_key_slot_and_other_studios(self):
+        old,new,other='a'*32,'b'*32,'c'*32
+        slots=[{'origin':f'https://relay.example/studio/{i:016x}','remote_port':18200+i} for i in range(2)]
+        with tempfile.TemporaryDirectory() as root:
+            manager=Enrollment(slots,Path(root)/'slots.sqlite',Path(root)/'keys')
+            manager.enroll(old,public_key(1));manager.enroll(other,public_key(2))
+            manager.replace_key(old,public_key(3),registered_origin=slots[0]['origin'])
+            manager.replace_key(other,public_key(4),registered_origin=slots[1]['origin'])
+            with mock.patch('relay.enrollment.socket.socket') as factory:
+                factory.return_value.__enter__.return_value.connect_ex.return_value=111
+                status=manager.admin_status(new,slots[0]['origin'])
+                self.assertTrue(status['repairable_assignment']);self.assertEqual(status['assignment_owner'],old)
+                self.assertEqual(manager.admin_rebind(new,slots[0]['origin'],other)[0],409)
+                self.assertEqual(manager.admin_rebind(new,slots[0]['origin'],old)[0],200)
+            keys=(Path(root)/'keys').read_text()
+            self.assertIn(public_key(1),keys);self.assertIn(public_key(2),keys);self.assertIn(public_key(4),keys)
+            self.assertNotIn(public_key(3),keys)
+            self.assertEqual(manager.enroll(new,public_key(1)),(200,{'profile':slots[0]}))
+            self.assertEqual(manager.enroll(other,public_key(2)),(200,{'profile':slots[1]}))
+
+    def test_owner_rebind_refuses_a_slot_that_connects_during_the_check(self):
+        old,new='a'*32,'b'*32
+        slots=[{'origin':'https://relay.example/studio/0000000000000000','remote_port':18200}]
+        with tempfile.TemporaryDirectory() as root:
+            manager=Enrollment(slots,Path(root)/'slots.sqlite',Path(root)/'keys');manager.enroll(old,public_key(1))
+            with mock.patch('relay.enrollment.socket.socket') as factory:
+                factory.return_value.__enter__.return_value.connect_ex.side_effect=[111,0]
+                self.assertEqual(manager.admin_rebind(new,slots[0]['origin'],old)[0],409)
+            self.assertEqual(manager.enroll(old,public_key(1)),(200,{'profile':slots[0]}))
+
     def test_key_replacement_checks_connection_before_removing_only_the_old_key(self):
         mine, other = "a" * 32, "b" * 32
         slots = [{"origin": f"https://studio{i}.example.com", "remote_port": 18100 + i} for i in range(2)]

@@ -13,6 +13,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import re
 import secrets
+import socket
+import shutil
 import sqlite3
 import tempfile
 from threading import BoundedSemaphore
@@ -78,6 +80,68 @@ class Enrollment:
                 staged.replace(self.authorized_keys)
             finally:
                 staged.unlink(missing_ok=True)
+
+    def admin_status(self, studio, registered_origin):
+        if not re.fullmatch(r"[a-f0-9-]{8,64}", str(studio)):
+            raise ValueError("Invalid Studio identity.")
+        slot = next((row for row in self.slots.values() if row['origin'] == registered_origin), None)
+        if not slot:
+            return {"managed": False, "message": "This registration does not use a managed VPS slot."}
+        port = slot['remote_port']
+        with closing(sqlite3.connect(self.database)) as db:
+            owner = db.execute('SELECT studio FROM enrollment WHERE port=?', (port,)).fetchone()
+            current = db.execute('SELECT port FROM enrollment WHERE studio=?', (studio,)).fetchone()
+            pending = db.execute('SELECT expires FROM pending_key_replacement WHERE studio=?', (studio,)).fetchone()
+            assigned = db.execute('SELECT COUNT(*) FROM enrollment').fetchone()[0]
+        with socket.socket() as connection:
+            connection.settimeout(.4)
+            listening = connection.connect_ex(('127.0.0.1', port)) == 0
+        result = {"managed": True, "slot": urlsplit(registered_origin).path.rsplit('/', 1)[-1],
+                  "assignment_owner": owner[0] if owner else "", "assignment_matches": bool(owner and owner[0] == studio),
+                  "another_assignment": bool(current and current[0] != port), "tunnel_listening": listening,
+                  "origin_healthy": False, "actual_version": "", "checked_at": int(time.time()),
+                  "pending_recovery_expires": pending[0] if pending else 0}
+        result['resources'] = {'slots_total':len(self.slots), 'slots_assigned':assigned,
+                               'vps_free_disk_mb':shutil.disk_usage(self.database.parent).free//(1024*1024)}
+        if listening:
+            address = f'http://127.0.0.1:{port}{urlsplit(registered_origin).path}/api/public/channels?guide=brief'
+            try:
+                with probe_opener.open(Request(address, headers={'Host': urlsplit(registered_origin).netloc, 'User-Agent': 'ChannelForge-Owner-Check/1'}), timeout=3) as response:
+                    raw = response.read(1024*1024+1)
+                    if len(raw)>1024*1024:raise ValueError('Origin response exceeded its limit.')
+                    value = json.loads(raw)
+                    result['origin_healthy'] = isinstance(value, dict) and isinstance(value.get('channels'), list)
+                    version = response.headers.get('X-ChannelForge-Version') or value.get('creator_version', '')
+                    if re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',str(version)):result['actual_version'] = version
+            except (OSError, ValueError):
+                pass
+        result['repairable_assignment'] = bool(owner and owner[0] != studio and not listening and not result['another_assignment'])
+        result['message'] = ('Relay assignment belongs to a previous Studio identity.' if result['repairable_assignment'] else
+                             'Relay connected; origin responds.' if result['origin_healthy'] else
+                             'No Studio tunnel is connected.' if not listening else 'Tunnel exists, but Studio is not responding.')
+        return result
+
+    def admin_rebind(self, studio, registered_origin, expected_owner):
+        """Owner-authorized recovery of an offline legacy assignment; keep its key and port."""
+        status = self.admin_status(studio, registered_origin)
+        if not status.get('repairable_assignment') or status.get('assignment_owner') != expected_owner:
+            return 409, {'error': 'Assignment changed or is connected. Run a fresh relay check before repairing.'}
+        port = next(port for port, row in self.slots.items() if row['origin'] == registered_origin)
+        with closing(sqlite3.connect(self.database, isolation_level=None)) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            owner = db.execute('SELECT studio FROM enrollment WHERE port=?', (port,)).fetchone()
+            if not owner or owner[0] != expected_owner or db.execute('SELECT 1 FROM enrollment WHERE studio=?', (studio,)).fetchone():
+                return 409, {'error': 'The relay assignment changed. Check it again.'}
+            with socket.socket() as connection:
+                connection.settimeout(.4)
+                if connection.connect_ex(('127.0.0.1', port)) == 0:
+                    return 409, {'error': 'A Studio connected during recovery. Its live connection was preserved.'}
+            db.execute('UPDATE enrollment SET studio=? WHERE studio=? AND port=?', (studio, expected_owner, port))
+            db.execute('DELETE FROM pending_enrollment WHERE studio=?', (expected_owner,))
+            db.execute('DELETE FROM pending_key_replacement WHERE studio=?', (expected_owner,))
+            db.commit()
+            db.execute('BEGIN IMMEDIATE');self.write_keys(db)
+        return 200, {'ok': True, 'message': 'Assignment repaired. The same relay key and slot are preserved. Studio can retry its connection.'}
 
     def enroll(self, studio: str, key: str, *, provisional: bool = False, registered_origin: str = ""):
         if not isinstance(studio, str) or not re.fullmatch(r"[a-f0-9-]{8,64}", studio):
@@ -256,7 +320,11 @@ def handler(enrollment, token: str):
                 if not isinstance(studio, str) or not re.fullmatch(r"[a-f0-9-]{8,64}", studio):
                     raise ValueError("Invalid directory Studio identity.")
                 kind = request.get("kind")
-                if kind in ("stage_key", "commit_key"):
+                if kind == 'admin_status':
+                    status, result = 200, enrollment.admin_status(studio, request.get('registered_origin', ''))
+                elif kind == 'admin_rebind':
+                    status, result = enrollment.admin_rebind(studio, request.get('registered_origin', ''), request.get('expected_owner', ''))
+                elif kind in ("stage_key", "commit_key"):
                     instance = request.get("instance") if kind == "commit_key" else None
                     if kind == "commit_key" and (not isinstance(instance, str) or not re.fullmatch(r"[a-f0-9]{40}", instance)):
                         raise ValueError("Invalid Studio instance proof.")

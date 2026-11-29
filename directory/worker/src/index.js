@@ -142,8 +142,9 @@ function validate(value) {
 async function endpointOk(url, content, observed) {
   let reader;
   try {
-    const response = await fetch(url, {
-      headers: {"user-agent": "ChannelForge-Health/1.0"},
+    const probe=new URL(url);probe.searchParams.set('_cfprobe',crypto.randomUUID());
+    const response = await fetch(probe.href, {
+      headers: {"user-agent": "ChannelForge-Health/1.0","cache-control":"no-cache, no-store"},
       cf: {cacheTtl: 0},
       // Workers supports manual and follow. Reject 3xx using response.ok below.
       redirect: "manual",
@@ -153,8 +154,8 @@ async function endpointOk(url, content, observed) {
     if (!response.ok || !reader) return false;
     const installed = response.headers.get("x-channelforge-version")
       || response.headers.get("server")?.match(/Public_ChannelForge\/(\d+\.\d+\.\d+)/i)?.[1];
-    if (observed && installed && /^\d+\.\d+\.\d+$/.test(installed)) observed.version = installed;
-    if (!isSupportedCreator(installed)) return false;
+    const accept=()=>{if(observed&&installed&&/^\d+\.\d+\.\d+$/.test(installed))observed.version=installed;return true;};
+    if (!isSupportedCreator(installed)) {accept();return false;}
     const decoder = new TextDecoder();
     let sample = "";
     const limit = content === "channels" ? 65536 : content === "vault" ? 8192 : 2000;
@@ -162,22 +163,22 @@ async function endpointOk(url, content, observed) {
       const {value, done} = await reader.read();
       if (done) break;
       sample += decoder.decode(value.subarray(0, limit - sample.length), {stream: true});
-      if (content === "xml" && sample.includes("<tv")) return true;
-      if (content === "json" && (sample.includes('"items"') || sample.includes('"channels"'))) return true;
-      if (content === "m3u" && sample.includes("#EXTM3U")) return true;
+      if (content === "xml" && sample.includes("<tv")) return accept();
+      if (content === "json" && (sample.includes('"items"') || sample.includes('"channels"'))) return accept();
+      if (content === "m3u" && sample.includes("#EXTM3U")) return accept();
     }
     if (content === "channels") {
       const inventory = channelInventory(JSON.parse(sample + decoder.decode()), url);
       if (inventory === null) return false;
       observed.inventory = inventory;
-      return true;
+      return accept();
     }
     if (content === "vault") {
       const vault = JSON.parse(sample);
       if (!Array.isArray(vault.items)) return false;
       observed.cinemaProtocol = Object.hasOwn(vault, "next_offset")
         && (vault.next_offset === null || Number.isInteger(vault.next_offset)) ? "paged" : "legacy";
-      return true;
+      return accept();
     }
     return false;
   } catch {
@@ -201,6 +202,31 @@ async function probeOrigin(profile, observed = {}) {
   // An empty valid status or playlist still represents a reachable studio.
   return Boolean(profile.status_url && await endpointOk(profile.status_url + "?guide=brief", "channels", observed))
     || await endpointOk(profile.playlist_url, "m3u", observed);
+}
+
+async function ownerRelay(request,env,index,now) {
+  const body=await readBody(request), id=body.creator;
+  if(!/^[a-f0-9-]{8,64}$/.test(id||'')||!['check','refresh','repair'].includes(body.action))return json({error:'Choose a Studio and a supported relay action.'},400);
+  const current=await index.get('creator:'+id,true);
+  if(!current)return json({error:'This Studio registration no longer exists.'},404);
+  if(body.action==='refresh') {
+    const observed={},healthy=await probeOrigin(current.profile,observed);
+    await index.checked('creator:'+id,current.generation,healthy,observed,now);
+    return json({ok:true,healthy,actual_version:observed.version||'',checked_at:now,message:healthy?'Directory health and channel inventory refreshed.':'The Studio origin did not respond. Its registration and keys were preserved.'});
+  }
+  if(body.action==='repair') {
+    if(!/^[a-f0-9-]{8,64}$/.test(body.expected_owner||''))return json({error:'Run a relay check before repairing.'},400);
+    const prior=await index.get('creator:'+body.expected_owner);
+    if(prior)return json({error:'The previous identity still has a directory registration. Review both Studios before reassigning a route.'},409);
+  }
+  if(!env.RELAY_ENROLL_URL||!env.RELAY_ENROLL_TOKEN)return json({error:'The VPS broker is not configured.'},503);
+  const origin=mediaBase(new URL(current.profile.guide_url),'/exports/guide.xml');
+  const response=await fetch(safeUrl(env.RELAY_ENROLL_URL),{method:'POST',redirect:'manual',signal:AbortSignal.timeout(8500),
+    headers:{authorization:'Bearer '+env.RELAY_ENROLL_TOKEN,'content-type':'application/json'},
+    body:JSON.stringify({studio:id,kind:body.action==='repair'?'admin_rebind':'admin_status',registered_origin:origin,...(body.action==='repair'?{expected_owner:body.expected_owner}:{})})});
+  const value=await readBody(response);
+  if(response.ok&&body.action==='repair')await index.recordOwnerOperation({kind:'relay',creator:id,action:'relay_assignment_repaired',reason:'Owner repaired an offline legacy assignment; the existing key and slot were retained.'},now);
+  return json(value,response.status);
 }
 
 async function lookup(env, id, withGeneration = false) {
@@ -491,6 +517,7 @@ export default {
       }
       if(pathname.startsWith('/v1/admin/')) {
         if(!await secretMatches(request,env.ADMIN_TOKEN)) return json({error:'Owner authentication required.'},403);
+        if(pathname==='/v1/admin/relay'&&method==='POST')return await ownerRelay(request,env,index,now);
         if(pathname==='/v1/admin/snapshot'&&method==='GET') {
           const entries=await index.entries();
           const snapshot=await index.moderationSnapshot(now);
@@ -499,7 +526,7 @@ export default {
           const creators=entries.rows.filter(r=>r.profile).map(r=>{
             const p=JSON.parse(r.profile), visible=catalogEntry(r,p,now,gracePeriod(env));
             const required=updateRequired(env,p.creator_version);
-            return {...publicCreator(p),channel_inventory:p.channel_inventory||[],last_heartbeat:r.heartbeat||0,online:visible.online&&!required,state:required?'Update required':visible.state,last_ok:visible.last_ok,update_required:required,required_creator_version:text(env.MINIMUM_CREATOR_VERSION),
+            return {...publicCreator(p),channel_inventory:p.channel_inventory||[],last_heartbeat:r.heartbeat||0,online:visible.online&&!required,state:required?'Update not verified':visible.state,last_ok:visible.last_ok,last_origin_success:p.inventory_verified_at||p.last_ok||0,update_required:required,required_creator_version:text(env.MINIMUM_CREATOR_VERSION),
               platform_removed:snapshot.restrictions.some(m=>m.creator===p.id&&!m.channel&&m.action==='remove')};
           });
           for(const target of snapshot.targets) {
