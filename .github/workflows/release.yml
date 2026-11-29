@@ -70,6 +70,8 @@ jobs:
         run: choco install ffmpeg -y --no-progress
       - shell: powershell
         run: ./scripts/build_windows.ps1
+      - name: Verify embedded Studio fix and installer payloads
+        run: python scripts/verify_windows_bundle.py .
       - shell: powershell
         run: Get-ChildItem release/*.exe | Get-FileHash -Algorithm SHA256 | ForEach-Object { $_.Hash + "  " + (Split-Path $_.Path -Leaf) } | Set-Content release/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4

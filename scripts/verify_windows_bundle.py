@@ -41,6 +41,8 @@ def verify_build(root):
     for relative in ("cinema-cassette-case.png",):
         assert tv.extract("assets\\" + relative) == (root / "assets" / relative).read_bytes(), relative
     creator = CArchiveReader(str(root / "dist" / "ChannelForge_Creator.exe"))
+    assert creator.extract("web\\app.js") == (root / "web" / "app.js").read_bytes(), "Studio library picker"
+    assert not any("owner_admin" in name or name.endswith(".dpapi") for name in creator.toc), "Private owner files in public package"
     for tool in ("ffmpeg.exe", "ffprobe.exe", "openssh\\ssh.exe", "openssh\\ssh-keygen.exe"):
         assert creator.extract(tool).startswith(b"MZ"), tool
     spec = importlib.util.spec_from_file_location("qa_installer", root / "installer" / "windows_installer.py")
