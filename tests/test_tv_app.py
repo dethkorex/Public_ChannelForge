@@ -78,6 +78,10 @@ class TvAppTests(unittest.TestCase):
             enrollment = studio_data / "managed-community-relay.json"
             identity.write_bytes(b"fixture-key")
             enrollment.write_bytes(b'{"creator_id":"ab0123456789abcd"}')
+            saved_channels = b'[{"id":"existing-channel","number":"7","schedule_anchor":"2026-11-28T18:00:00Z"}]'
+            saved_config = b'{"creator_id":"ab0123456789abcd","creator_key":"existing-directory-key","managed_relay":true}'
+            (studio_data / "channels.json").write_bytes(saved_channels)
+            (studio_data / "config.json").write_bytes(saved_config)
             for name in linux_runtime.LINUX_APP_FILES:
                 if name in ("web", "plugins", "assets"):
                     (source / name).mkdir()
@@ -103,6 +107,8 @@ class TvAppTests(unittest.TestCase):
             self.assertEqual(sorted(path.name for path in root.iterdir()), [".config", "my ChannelForge", "new"])
             self.assertEqual(identity.read_bytes(), b"fixture-key")
             self.assertEqual(enrollment.read_bytes(), b'{"creator_id":"ab0123456789abcd"}')
+            self.assertEqual((studio_data / "channels.json").read_bytes(), saved_channels)
+            self.assertEqual((studio_data / "config.json").read_bytes(), saved_config)
             command = linux_runtime.linux_install_command(root / "update.tar.gz", installed)
             self.assertIn("--replace", command)
             self.assertIn("trap", command)
