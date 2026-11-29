@@ -28,9 +28,16 @@ def digest(value):
     return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':')).encode()).hexdigest()
 
 
+def version_current(value,minimum):
+    if not minimum:return True
+    if not re.fullmatch(r'v?[0-9]+\.[0-9]+\.[0-9]+',str(value)):return False
+    return tuple(map(int,str(value).removeprefix('v').split('.'))) >= tuple(map(int,minimum.split('.')))
+
+
 class Policy:
     def __init__(self,slots,database,cache):
         self.ports={urlsplit(s['origin']).path:s['remote_port'] for s in slots}
+        self.hosts={urlsplit(s['origin']).path:urlsplit(s['origin']).netloc for s in slots}
         self.database=database;self.cache=cache;self.lock=threading.Lock();self.sessions={}
         self.document={'restrictions':[],'studios':[]};self.identities={};self.last_sync=0
         try:self.accept(json.loads(cache.read_bytes()))
@@ -59,7 +66,7 @@ class Policy:
         temporary=self.cache.with_suffix('.tmp');temporary.write_bytes(raw);temporary.replace(self.cache)
         token=os.environ.get('CHANNELFORGE_RELAY_ENROLL_TOKEN','')
         if token:
-            payload={'policy_hash':digest(document['restrictions']),'synced_at':int(time.time()),'guard':'1','slots':len(self.ports),'enforced':Path('/etc/channelforge-relay/moderation.enabled').exists()}
+            payload={'policy_hash':digest({name:document.get(name,'' if name=='minimum_creator_version' else []) for name in ('minimum_creator_version','restrictions','studios')}),'synced_at':int(time.time()),'guard':'1','slots':len(self.ports),'enforced':Path('/etc/channelforge-relay/moderation.enabled').exists()}
             with urlopen(Request(DIRECTORY+'/v1/relay/ack',data=json.dumps(payload).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json','User-Agent':'ChannelForge-Relay-Guard/1'}),timeout=10) as response:response.read(8192)
 
     def restriction(self,path):
@@ -70,6 +77,11 @@ class Policy:
             creator=self.identities.get(prefix);now=time.time()
             rows=[r for r in self.document['restrictions'] if r['creator']==creator and (not r['expires'] or r['expires']>now)]
             blocked={r['channel'] for r in rows if r['channel']};whole=any(not r['channel'] for r in rows)
+            # Publishing is gated, while library scans, update checks and origin
+            # health probes remain available so the same keys can reconnect.
+            if relative.startswith(('/live/','/broadcast/','/vault/','/ffmpeg-stream/','/hls-proxy/')):
+                version=next((r.get('version','') for r in self.document['studios'] if r['id']==creator),'')
+                whole=whole or not version_current(version,self.document.get('minimum_creator_version',''))
             channel=re.match(r'^/(?:live|broadcast)/([A-Za-z0-9_-]+)(?:/|\.m3u8$)',relative)
             session=re.match(r'^/ffmpeg-stream/([A-Za-z0-9_-]+)/',relative)
             if session:
@@ -134,8 +146,11 @@ def handler(policy):
     class Handler(BaseHTTPRequestHandler):
         def setup(self):super().setup();self.connection.settimeout(12)
         def log_message(self,*args):pass
-        def send(self,status,body=b'',kind='text/plain'):
-            self.send_response(status);self.send_header('Content-Type',kind);self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(body)));self.send_header('X-ChannelForge-Relay','vps');self.end_headers()
+        def send(self,status,body=b'',kind='text/plain',version=''):
+            self.send_response(status);self.send_header('Content-Type',kind);self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(body)));self.send_header('X-ChannelForge-Relay','vps')
+            self.send_header('Access-Control-Allow-Origin','*');self.send_header('X-Content-Type-Options','nosniff')
+            if version and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',version):self.send_header('X-ChannelForge-Version',version)
+            self.end_headers()
             if self.command!='HEAD':self.wfile.write(body)
         def do_HEAD(self):self.do_GET()
         def do_GET(self):
@@ -151,13 +166,17 @@ def handler(policy):
             query=urlsplit(original).query
             address=f'http://127.0.0.1:{policy.ports[prefix]}{prefix}{relative}'+('?' + query if query else '')
             try:
-                request=Request(address,headers={'User-Agent':'ChannelForge-Relay-Guard/1'},method=self.command)
+                request=Request(address,headers={'User-Agent':'ChannelForge-Relay-Guard/1','Host':policy.hosts[prefix]},method=self.command)
                 with opener.open(request,timeout=18) as response:
                     raw=response.read(LIMIT+1);kind=response.headers.get('Content-Type','application/octet-stream');status=response.status
+                    version=response.headers.get('X-ChannelForge-Version','')
+                    if not version:
+                        match=re.search(r'Public_ChannelForge/([0-9]+\.[0-9]+\.[0-9]+)',response.headers.get('Server',''))
+                        version=match[1] if match else ''
                 if len(raw)>LIMIT:return self.send(502)
                 if self.command!='HEAD':
                     raw=filter_body(relative,raw,blocked);policy.learn(prefix,relative,raw)
-                return self.send(status,raw,kind)
+                return self.send(status,raw,kind,version)
             except HTTPError as error:
                 try:return self.send(error.code,error.read(65536),error.headers.get('Content-Type','application/json'))
                 finally:error.close()

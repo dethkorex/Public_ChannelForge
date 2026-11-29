@@ -6,6 +6,19 @@ const token = () => [...crypto.getRandomValues(new Uint8Array(32))].map(value=>v
 const hash = async value => [...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value)))].map(byte=>byte.toString(16).padStart(2,"0")).join("");
 const safeUrl = value => {const url=new URL(text(value));if(url.protocol!=="https:"||url.username||url.password)throw new Error("Published endpoints must use public HTTPS.");return url.toString().slice(0,1000)};
 const MIN_CREATOR = [3, 5, 19];
+function updateRequired(env,version) {
+  const floor=text(env.MINIMUM_CREATOR_VERSION);
+  if(!floor)return false;
+  const parts=text(version).match(/^v?(\d+)\.(\d+)\.(\d+)$/)?.slice(1).map(Number), minimum=floor.split('.').map(Number);
+  if(!parts)return true;
+  for(let i=0;i<3;i++)if(parts[i]!==minimum[i])return parts[i]<minimum[i];
+  return false;
+}
+const upgradeResponse=env=>json({error:`Studio update required. Install Alpha ${env.MINIMUM_CREATOR_VERSION} from System → Check for updates, then reopen Studio. Your channels, library and relay keys are preserved.`,required_creator_version:env.MINIMUM_CREATOR_VERSION,update_url:'https://github.com/dethkorex/Public_ChannelForge/releases/latest'},426);
+function relayPolicy(entries,restrictions,env) {
+  return {minimum_creator_version:text(env.MINIMUM_CREATOR_VERSION),restrictions:restrictions.map(({creator,channel,expires})=>({channel,creator,expires})),
+    studios:entries.rows.filter(r=>r.profile).map(r=>{const p=JSON.parse(r.profile);return {id:p.id,status_url:p.status_url,version:p.creator_version||''};})};
+}
 
 export function channelNumberKey(value) {
   return typeof value === "string" ? value.trim().toLowerCase()
@@ -212,6 +225,7 @@ async function legacySlugOwner(env, slug) {
 async function register(request, env) {
   const body = await readBody(request);
   const profile = validate(body);
+  if(updateRequired(env,profile.creator_version))return upgradeResponse(env);
   const numbers = body.channel_numbers === undefined ? null : channelNumberList(body.channel_numbers);
   // New Creators retain this random key before sending POST. If its response
   // is lost they can repeat the request and reclaim exactly the same identity.
@@ -323,12 +337,15 @@ async function update(request, env, id, heartbeat) {
   const body = await readBody(request);
   if (heartbeat) {
     if (!reportedStates.has(body.state)) return json({error:"Unknown studio state."}, 400);
+    if(updateRequired(env,current.profile.creator_version))return upgradeResponse(env);
     await index.heartbeat(key, epoch(), body.state);
     return json({ok:true,...await index.creatorNotices(id,epoch())});
   }
   const numbers = body.channel_numbers === undefined ? null : channelNumberList(body.channel_numbers);
   if((await index.moderationActive(epoch())).some(r=>r.creator===id&&!r.channel))return json({error:'This Studio is restricted.',...await index.creatorNotices(id,epoch())},403);
-  return saveProfile(env, index, current, validate(body), undefined, numbers);
+  const profile=validate(body);
+  if(updateRequired(env,profile.creator_version))return upgradeResponse(env);
+  return saveProfile(env, index, current, profile, undefined, numbers);
 }
 
 function numberConflict(number) {
@@ -425,7 +442,7 @@ async function catalog(env) {
   const now = epoch(), grace = gracePeriod(env), creators=[];
   for (const row of rows) {
     const profile = row.profile ? JSON.parse(row.profile) : legacy.get(row.key);
-    if (profile && isSupportedCreator(profile.creator_version)) creators.push(catalogEntry(row, profile, now, grace));
+    if (profile && isSupportedCreator(profile.creator_version)&&!updateRequired(env,profile.creator_version)) creators.push(catalogEntry(row, profile, now, grace));
   }
   const restrictions=await indexFor(env).moderationActive(now);
   const allowed=creators.filter(c=>!restrictions.some(r=>r.creator===c.id&&!r.channel)).map(c=>{
@@ -477,11 +494,12 @@ export default {
         if(pathname==='/v1/admin/snapshot'&&method==='GET') {
           const entries=await index.entries();
           const snapshot=await index.moderationSnapshot(now);
-          const expected=await hash(JSON.stringify(snapshot.restrictions.map(({creator,channel,expires})=>({channel,creator,expires}))));
+          const expected=await hash(JSON.stringify(relayPolicy(entries,snapshot.restrictions,env)));
           if(snapshot.relay.enforced&&snapshot.relay.policy_hash!==expected) snapshot.relay.message='VPS guard connected · waiting for the newest policy to be applied.';
           const creators=entries.rows.filter(r=>r.profile).map(r=>{
             const p=JSON.parse(r.profile), visible=catalogEntry(r,p,now,gracePeriod(env));
-            return {...publicCreator(p),channel_inventory:p.channel_inventory||[],last_heartbeat:r.heartbeat||0,online:visible.online,state:visible.state,last_ok:visible.last_ok,
+            const required=updateRequired(env,p.creator_version);
+            return {...publicCreator(p),channel_inventory:p.channel_inventory||[],last_heartbeat:r.heartbeat||0,online:visible.online&&!required,state:required?'Update required':visible.state,last_ok:visible.last_ok,update_required:required,required_creator_version:text(env.MINIMUM_CREATOR_VERSION),
               platform_removed:snapshot.restrictions.some(m=>m.creator===p.id&&!m.channel&&m.action==='remove')};
           });
           for(const target of snapshot.targets) {
@@ -499,8 +517,7 @@ export default {
       if(pathname==='/v1/moderation'&&method==='GET') {
         const restrictions=await index.moderationActive(now), entries=await index.entries();
         // Public enforcement policy contains only identifiers/routes already published in the guide.
-        return json({generated_at:now,restrictions:restrictions.map(({creator,channel,expires})=>({creator,channel,expires})),
-          studios:entries.rows.filter(r=>r.profile).map(r=>{const p=JSON.parse(r.profile);return {id:p.id,status_url:p.status_url};})});
+        return json({generated_at:now,...relayPolicy(entries,restrictions,env)});
       }
       if(pathname==='/setup'&&method==='GET') {
         const script=await env.CREATORS.get(env.MODERATION_INSTALLER||'relay:moderation-installer');

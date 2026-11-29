@@ -52,12 +52,23 @@ class GuardTests(unittest.TestCase):
         filtered=guard.filter_body('/exports/channels.m3u',m3u,{'blocked'})
         self.assertNotIn(b'Blocked',filtered);self.assertIn(b'Allowed',filtered)
 
+    def test_mandatory_upgrade_preserves_same_identity_and_health_recovery(self):
+        self.document.update(minimum_creator_version='4.6.8',studios=[{'id':'a'*32,'status_url':'https://relay.example'+self.prefix+'/api/public/channels','version':'4.6.7'}])
+        self.policy.accept(self.document)
+        self.assertTrue(self.policy.restriction(self.prefix+'/live/allowed.m3u8')[3])
+        self.assertFalse(self.policy.restriction(self.prefix+'/api/public/origin?check=123')[3])
+        self.assertFalse(self.policy.restriction(self.prefix+'/api/public/channels?guide=brief')[3])
+        self.document['studios'][0]['version']='4.6.8';self.policy.accept(self.document)
+        self.assertFalse(self.policy.restriction(self.prefix+'/live/allowed.m3u8')[3])
+        self.assertTrue(self.policy.restriction(self.prefix+'/live/blocked.m3u8')[3])
+
     def test_http_auth_check_and_query_metadata_do_not_expose_creator_controls(self):
         class Origin(BaseHTTPRequestHandler):
             def log_message(self,*args):pass
             def do_GET(self):
+                self.assertHost = self.headers.get('Host')
                 body=b'{"channels":[{"id":"blocked"},{"id":"allowed"}]}'
-                self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(body)
+                self.send_response(200);self.send_header('X-ChannelForge-Version','4.6.8');self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(body)
         origin=ThreadingHTTPServer(('127.0.0.1',0),Origin)
         self.policy.ports[self.prefix]=origin.server_port
         gateway=guard.Server(('127.0.0.1',0),guard.handler(self.policy))
@@ -68,7 +79,10 @@ class GuardTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as e:request('/check','/live/blocked.m3u8')
         self.assertEqual(e.exception.code,403);e.exception.close()
         with request('/check','/live/allowed.m3u8') as r:self.assertEqual(r.status,204)
-        with request('/metadata?guide=brief','/api/public/channels?guide=brief') as r:self.assertEqual(json.load(r)['channels'],[{'id':'allowed'}])
+        with request('/metadata?guide=brief','/api/public/channels?guide=brief') as r:
+            self.assertEqual(json.load(r)['channels'],[{'id':'allowed'}])
+            self.assertEqual(r.headers['Access-Control-Allow-Origin'],'*')
+            self.assertEqual(r.headers['X-ChannelForge-Version'],'4.6.8')
         with self.assertRaises(HTTPError) as e:request('/metadata','/api/config')
         self.assertEqual(e.exception.code,404);e.exception.close()
 

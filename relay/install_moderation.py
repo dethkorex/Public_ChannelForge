@@ -12,6 +12,11 @@ PROGRAM = '__MODERATION_PROGRAM__'
 
 
 def patch_config(text):
+    # Enrollment already requires its broker credential and is independent of
+    # media moderation availability, including during a guard service upgrade.
+    marker='location = /internal/enroll {'
+    if marker in text and marker+'\n            auth_request off;' not in text:
+        text=text.replace(marker,marker+'\n            auth_request off;')
     if '# ChannelForge moderation guard' in text:return text
     host=json.loads(Path('/etc/channelforge-relay/slots.json').read_bytes())[0]['origin'].split('/')[2]
     marker='server_name '+host+';'
@@ -90,7 +95,9 @@ WantedBy=multi-user.target
     backup=config.with_name('managed-nginx.conf.before-moderation-'+str(int(time.time())))
     backup.write_text(original);config.write_text(proposed)
     try:
-        run('/usr/sbin/nginx','-t','-p','/var/lib/channelforge-managed-relay/','-c',str(config))
+        # A root-run nginx -t can chown its cache to the default nobody user,
+        # breaking the non-root live workers. Validate as the service identity.
+        run('runuser','-u','channelforge-relay','--','/usr/sbin/nginx','-t','-p','/var/lib/channelforge-managed-relay/','-c',str(config))
         run('systemctl','reload','channelforge-managed-relay.service')
     except Exception:
         config.write_text(original)
