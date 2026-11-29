@@ -3,6 +3,9 @@ main = "src/worker.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
 
+[durable_objects.code_update_strategy]
+mode = "immediate"
+
 [[durable_objects.bindings]]
 name = "STUDIO_INDEX"
 class_name = "StudioIndex"
@@ -20,4 +23,5 @@ crons = ["*/2 * * * *"]
 
 [vars]
 OFFLINE_AFTER_SECONDS = "360"
+MODERATION_INSTALLER = "relay:moderation-installer-v4"
 RELAY_ENROLL_URL = "https://channelforge-vps.tailb58ce4.ts.net/internal/enroll"

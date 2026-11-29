@@ -2211,11 +2211,32 @@ public class MainActivity extends Activity {
         });
     }
 
+    private boolean prohibitedAdultMedia(JSONObject item) {
+        String rating = item.optString("content_rating", item.optString("OfficialRating", item.optString("channel_rating")))
+                .trim().toUpperCase(java.util.Locale.ROOT).replaceFirst("^(?:US|USA|MPAA)[: -]+", "");
+        if (java.util.Arrays.asList("X", "XX", "XXX", "X-RATED", "XXX-RATED", "R18", "18XXX", "PORN", "PORNOGRAPHIC").contains(rating)) return true;
+        for (String flag : new String[]{"is_adult", "adult", "IsAdult", "pornographic"}) if (Boolean.TRUE.equals(item.opt(flag))) return true;
+        java.util.List<String> explicit = java.util.Arrays.asList("porn", "pornography", "pornographic", "adult entertainment", "hardcore pornography", "hentai");
+        for (String field : new String[]{"genres", "tags", "program_tags"}) {
+            Object values = item.opt(field);
+            if (values instanceof String && explicit.contains(((String) values).trim().toLowerCase(java.util.Locale.ROOT))) return true;
+            if (values instanceof JSONArray) for (int i = 0; i < ((JSONArray) values).length(); i++)
+                if (explicit.contains(((JSONArray) values).optString(i).trim().toLowerCase(java.util.Locale.ROOT))) return true;
+        }
+        return false;
+    }
+
     private List<Channel> parseOnlineChannels(String payload, String guideUrl) throws JSONException {
         List<Channel> result = new ArrayList<>();
         JSONArray entries = new JSONObject(payload).getJSONArray("channels");
         for (int i = 0; i < entries.length(); i++) {
             JSONObject entry = entries.getJSONObject(i);
+            if (prohibitedAdultMedia(entry)) continue;
+            JSONArray programs = entry.optJSONArray("programs");
+            boolean prohibited = false;
+            if (programs != null) for (int j = 0; j < programs.length(); j++)
+                if (programs.optJSONObject(j) != null && prohibitedAdultMedia(programs.optJSONObject(j))) { prohibited = true; break; }
+            if (prohibited) continue;
             String availability = entry.optString("state", entry.optBoolean("online", true) ? "broadcasting" : "offline");
             if (entry.has("stream_url") && entry.optBoolean("online", true)
                     && !"offline".equals(availability) && !"reconnecting".equals(availability)) {
@@ -2246,7 +2267,7 @@ public class MainActivity extends Activity {
         JSONArray items = value.getJSONArray("items");
         for (int i = 0; i < items.length(); i++) {
             JSONObject item = items.getJSONObject(i);
-            if (!"movie".equals(item.optString("type"))) continue;
+            if (!"movie".equals(item.optString("type")) || prohibitedAdultMedia(item)) continue;
             String cover = item.optString("poster_url");
             String thumbnail = item.optString("thumbnail_url");
             VaultItem movie = new VaultItem(item.optString("title", "Untitled"), item.optString("year"),
@@ -2304,9 +2325,10 @@ public class MainActivity extends Activity {
                 if (number.find()) channel.number = number.group(1);
                 java.util.regex.Matcher rating = M3U_CHANNEL_RATING.matcher(info);
                 java.util.regex.Matcher rank = M3U_CHANNEL_RANK.matcher(info);
-                if (rating.find() && rank.find()) {
+                if (rating.find()) {
                     channel.rating = rating.group(1);
-                    channel.ratingRank = Integer.parseInt(rank.group(1));
+                    if (java.util.Arrays.asList("X", "XX", "XXX", "X-RATED", "XXX-RATED", "R18", "18XXX", "PORN", "PORNOGRAPHIC").contains(channel.rating)) { info = ""; continue; }
+                    if (rank.find()) channel.ratingRank = Integer.parseInt(rank.group(1));
                 }
                 result.add(channel);
                 info = "";

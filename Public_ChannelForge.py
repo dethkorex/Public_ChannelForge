@@ -54,7 +54,7 @@ from windows_distribution import clean_windows_update_cache, published_hash, rel
 
 APP_NAME = "Public_ChannelForge"
 APP_TITLE = "ChannelForge Studio"
-VERSION = "4.6.7"
+VERSION = "4.6.8"
 DISCOVERY_VERSION = VERSION.partition("-")[0]
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8787
@@ -199,6 +199,7 @@ SHARING_STATUS = "idle"
 SHARING_ERROR = ""
 REGISTERED_ORIGIN = ""
 HEARTBEAT_STATUS = {"last_success": 0, "last_attempt": 0, "failures": 0}
+DIRECTORY_NOTICES = {"checked_at": 0, "notices": [], "restrictions": []}
 MOVIE_SCAN_STATUS = {"state": "idle"}
 MOVIE_SCAN_LOCK = threading.RLock()
 PUBLIC_MEDIA_SERVER: ThreadingHTTPServer | None = None
@@ -451,6 +452,7 @@ def config(public: bool = False) -> dict:
         result["sharing_error"] = SHARING_ERROR
         result["legacy_relay"] = is_legacy_relay(result["public_url"])
         result["directory_heartbeat"] = HEARTBEAT_STATUS.copy()
+        result["directory_notices"] = DIRECTORY_NOTICES.copy()
         result["movie_scan"] = MOVIE_SCAN_STATUS
         result.pop("client_identifier", None)
     return result
@@ -839,7 +841,7 @@ def run_finished(channel, moment=None):
 
 
 def has_guide_programming(channel, moment=None):
-    return bool(channel.get("items")) and not run_finished(channel, moment)
+    return bool(channel.get("items")) and not any(prohibited_adult_media(item) for item in channel.get("items", [])) and not run_finished(channel, moment)
 
 
 def update_channel_run(channel_id, action):
@@ -1595,6 +1597,7 @@ def scan_plex_movies() -> dict:
                     failed_sections.add(str(library["key"]))
     if failed_sections:
         movies.extend(item for item in cached_plex_movies() if str(item.get("section")) in failed_sections)
+    movies = [item for item in movies if not prohibited_adult_media(item)]
     movies.sort(key=lambda item: (str(item.get("title", "")).casefold(), str(item.get("year", ""))))
     payload = {"updated_at": datetime.now(timezone.utc).isoformat(), "items": movies}
     atomic_json(VAULT_CATALOG_FILE, payload)
@@ -1610,7 +1613,7 @@ def cached_plex_movies() -> list[dict]:
         changed = VAULT_CATALOG_FILE.stat()
     except OSError:
         return []
-    return read_indexed_plex_movies(VAULT_CATALOG_FILE, changed.st_mtime_ns, changed.st_size)
+    return [item for item in read_indexed_plex_movies(VAULT_CATALOG_FILE, changed.st_mtime_ns, changed.st_size) if not prohibited_adult_media(item)]
 
 
 @lru_cache(maxsize=2)
@@ -1928,14 +1931,15 @@ def local_items(section: str) -> list[dict]:
 
 def library_items(section: str, *, prefer_index: bool = False) -> list[dict]:
     if section.startswith("local:"):
-        return local_items(section)
-    if section.startswith("jellyfin:"):
-        return jellyfin_items(section)
-    if prefer_index and config().get("plex_token"):
+        values = local_items(section)
+    elif section.startswith("jellyfin:"):
+        values = jellyfin_items(section)
+    elif prefer_index and config().get("plex_token"):
         indexed = [item for item in cached_plex_movies() if item.get("section") == section]
-        if indexed:
-            return indexed
-    return plex_items(section)
+        values = indexed if indexed else plex_items(section)
+    else:
+        values = plex_items(section)
+    return [item for item in values if not prohibited_adult_media(item)]
 
 
 def local_image(section: str, media_id: str) -> tuple[bytes, str]:
@@ -1992,6 +1996,25 @@ def media_rating_level(value) -> int:
     return CHANNEL_RATING_LEVELS.get(rating, 0)
 
 
+def prohibited_adult_media(item) -> bool:
+    """Explicit pornography metadata, never title keywords or ordinary mature ratings."""
+    if not isinstance(item, dict):
+        return False
+    rating = re.sub(r"^(?:US|USA|MPAA)[: -]+", "", str(item.get("content_rating") or item.get("OfficialRating") or item.get("channel_rating") or "").strip().upper())
+    if rating in {"X", "XX", "XXX", "X-RATED", "XXX-RATED", "R18", "18XXX", "PORN", "PORNOGRAPHIC"}:
+        return True
+    if any(item.get(flag) is True for flag in ("is_adult", "adult", "IsAdult", "pornographic")):
+        return True
+    explicit = {"porn", "pornography", "pornographic", "adult entertainment", "hardcore pornography", "hentai"}
+    for field in ("genres", "tags", "program_tags"):
+        values = item.get(field) or []
+        if isinstance(values, str):
+            values = [values]
+        if isinstance(values, list) and any(str(value).strip().casefold() in explicit for value in values):
+            return True
+    return False
+
+
 def broadcast_settings(channel: dict) -> tuple[int, int]:
     height = channel.get("broadcast_height", BROADCAST_DEFAULT[0])
     bitrate = channel.get("broadcast_kbps", BROADCAST_DEFAULT[1])
@@ -2022,6 +2045,8 @@ def clean_channel(payload: dict, existing_id: str = "") -> dict:
     for item in items:
         if not isinstance(item, dict) or not str(item.get("id", "")).strip():
             continue
+        if prohibited_adult_media(item):
+            raise ValueError("Pornographic or X/XXX-rated content cannot be published on ChannelForge. Ordinary mature movies and TV are allowed with an accurate rating.")
         normalized.append({
             "id": str(item["id"]), "title": str(item.get("title", "Untitled"))[:300],
             "section": str(item.get("section") or section)[:700],
@@ -2416,6 +2441,8 @@ def timeline_items(channel: dict) -> list[dict]:
 def scheduled_items(channel: dict) -> list[dict]:
     """Return a stable lineup for ordered, shuffled, or series-marathon playback."""
     items = list(channel.get("items", []))
+    if any(prohibited_adult_media(item) for item in items):
+        raise ValueError("This lineup contains content prohibited by ChannelForge creator guidelines. Edit the channel to remove it.")
     mode = channel.get("playback_mode", "ordered")
     seed = str(channel.get("shuffle_seed") or channel.get("id", "channel"))
     def item_identity(item: dict) -> str:
@@ -3671,6 +3698,8 @@ def stream_audio_options(has_audio: bool | None, on_demand: bool, remaining: flo
 def start_or_reuse_encoder(channel: dict, *, public_delivery: bool = False, constrained_live: bool = False, position=None) -> str:
     position = position or schedule_position(channel)
     item = position["item"]
+    if prohibited_adult_media(item) or (item.get("source") == "interstitial" and prohibited_adult_media(item.get("next_program", {}))):
+        raise ValueError("This content is unavailable under ChannelForge creator guidelines.")
     on_demand = bool(channel.get("on_demand"))
     start_key = "on-demand" if on_demand else position["start"].isoformat()
     if position.get("recovery_key"):
@@ -4671,11 +4700,11 @@ def vault_item_id(item: dict, *, qualified: bool = True) -> str:
 
 def vault_movies():
     for item in cached_plex_movies():
-        if item.get("type") == "movie":
+        if item.get("type") == "movie" and not prohibited_adult_media(item):
             yield str(item.get("section", "")), item
     for channel in channels():
         for item in channel.get("items", []):
-            if item.get("type") == "movie":
+            if item.get("type") == "movie" and not prohibited_adult_media(item):
                 yield str(channel.get("section", "")), item
 
 
@@ -5931,8 +5960,11 @@ def restore_public_sharing() -> None:
             return
         HEARTBEAT_STATUS["last_attempt"] = int(time.time())
         try:
-            directory_request("POST", f'/v1/creators/{settings["creator_id"]}/heartbeat',
-                              {"state": state}, settings["creator_key"])
+            report = directory_request("POST", f'/v1/creators/{settings["creator_id"]}/heartbeat',
+                                       {"state": state}, settings["creator_key"])
+            if isinstance(report, dict):
+                DIRECTORY_NOTICES.update(checked_at=report.get("checked_at", int(time.time())),
+                                         notices=report.get("notices", [])[:50], restrictions=report.get("restrictions", [])[:1024])
         except ValueError:
             HEARTBEAT_STATUS["failures"] += 1
             next_heartbeat = now + min(120, 10 * 2 ** min(4, HEARTBEAT_STATUS["failures"] - 1))
@@ -6258,6 +6290,20 @@ def create_studio_window(webview, url):
                                  min_size=(760, 480), background_color="#08111f")
 
 
+def refresh_creator_notices():
+    while not SHUTTING_DOWN.is_set():
+        try:
+            settings = config()
+            if settings.get("creator_id") and settings.get("creator_key"):
+                result = directory_request("GET", f'/v1/creators/{settings["creator_id"]}/notices', key=settings["creator_key"], timeout=6)
+                if isinstance(result, dict):
+                    DIRECTORY_NOTICES.update(checked_at=result.get("checked_at", int(time.time())),
+                                             notices=result.get("notices", [])[:50], restrictions=result.get("restrictions", [])[:1024])
+        except (OSError, ValueError):
+            pass  # Keep the last notice, including a restriction, during a network outage.
+        SHUTTING_DOWN.wait(60)
+
+
 def main() -> None:
     global APP_WINDOW, PUBLIC_MEDIA_PORT, ALPHA_REPORTS
     parser = argparse.ArgumentParser(description="Public_ChannelForge standalone TV server")
@@ -6319,6 +6365,7 @@ def main() -> None:
     threading.Thread(target=reap_idle_sessions, daemon=True, name="channel-forge-idle-reaper").start()
     queue_existing_publication()
     threading.Thread(target=restore_public_sharing, daemon=True, name="channel-forge-public-sharing").start()
+    threading.Thread(target=refresh_creator_notices, daemon=True, name="channel-forge-platform-notices").start()
     sync_plex_movies_async()
     if not args.no_browser and sys.platform == "win32":
         run_windows_studio(url, server)

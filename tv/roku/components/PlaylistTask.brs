@@ -87,6 +87,12 @@ end sub
 
 function guideChannelAvailable(channel as dynamic, now as integer) as boolean
   if type(channel) <> "roAssociativeArray" then return false
+  if prohibitedAdultMedia(channel) then return false
+  if type(channel.programs) = "roArray"
+    for each program in channel.programs
+      if prohibitedAdultMedia(program) then return false
+    end for
+  end if
   if channel.stream_url = invalid or channel.stream_url = "" then return false
   if channel.online = false or channel.state = "offline" or channel.state = "reconnecting" then return false
   ending = channel.air_until_epoch_ms
@@ -114,7 +120,9 @@ sub appendPlaylist(root as object, payload as string)
     else if line <> "" and left(line, 1) <> "#" and pending <> ""
       key = "url:" + line
       if matchedId.Count() > 1 then key = "id:" + matchedId[1]
-      if not seen.DoesExist(key)
+      prohibited = false
+      if matchedRating.Count() > 1 then prohibited = prohibitedAdultMedia({channel_rating: matchedRating[1]})
+      if not seen.DoesExist(key) and not prohibited
         seen[key] = true
         node = root.CreateChild("ContentNode")
         node.title = pending

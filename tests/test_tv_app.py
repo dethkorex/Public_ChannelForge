@@ -549,10 +549,14 @@ async function readStudioGuide(url, asJson){
 '''
         script += js("function parsePlaylist(", "function programAt(")
         script += js("function creatorMedia(", "function supportsCinema(")
-        script += js("function studioGuideRows(", "async function refreshDirectory(")
+        script += js("function prohibitedAdultMedia(", "async function refreshDirectory(")
         script += js("async function refreshMovieRoute(", "function recoverMovie(")
         script += r'''
 (async () => {
+    assert(prohibitedAdultMedia({content_rating:'XXX'}));
+    assert(prohibitedAdultMedia({tags:['Pornography']}));
+    assert(!prohibitedAdultMedia({title:'xXx',content_rating:'PG-13'}));
+    assert(!prohibitedAdultMedia({content_rating:'TV-MA',genres:['Adult Animation']}));
     const channels = await scanStudio(creator);
     assert.equal(channels.length, 1);
     assert.equal(channels[0].id,'channel');

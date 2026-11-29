@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { channelNumberKey } from "./index.js";
+import { ModerationStore } from "./moderation.js";
 export { default } from "./index.js";
 
 // Membership survives a failed probe. Health observations are fenced so a slow
@@ -9,6 +10,7 @@ export class StudioIndex extends DurableObject {
     super(ctx, env);
     this.storage = ctx.storage;
     this.sql = ctx.storage.sql;
+    this.moderation = new ModerationStore(ctx.storage);
     this.sql.exec("CREATE TABLE IF NOT EXISTS studios (key TEXT PRIMARY KEY, due INTEGER NOT NULL, seen INTEGER NOT NULL, misses INTEGER NOT NULL)");
     this.sql.exec("CREATE INDEX IF NOT EXISTS studios_due ON studios(due, key)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS migration (id INTEGER PRIMARY KEY, retry INTEGER)");
@@ -32,6 +34,30 @@ export class StudioIndex extends DurableObject {
       this.sql.exec("INSERT INTO migration VALUES(2,0)");
     });
   }
+
+  moderationSnapshot(now) { return this.moderation.snapshot(now); }
+  moderationActive(now) { return this.moderation.active(now); }
+  moderationAct(body,now) {
+    return this.storage.transactionSync(()=>{
+      const key='creator:'+body.creator, result=this.moderation.act(body,now,this.get(key));
+      if(body.action==='remove') {
+        if(body.channel){
+          this.sql.exec('DELETE FROM channel_numbers WHERE key=? AND channel_id=?',key,body.channel);
+          this.sql.exec('DELETE FROM channel_number_activity WHERE key=? AND channel_id=?',key,body.channel);
+        }else{
+          this.sql.exec('DELETE FROM channel_numbers WHERE key=?',key);
+          this.sql.exec('DELETE FROM channel_number_activity WHERE key=?',key);
+        }
+        this.sql.exec('INSERT OR IGNORE INTO managed_channel_numbers VALUES(?)',key);
+      }
+      return result;
+    });
+  }
+  moderationPin(body,now) { return this.moderation.pin(body,now); }
+  creatorNotices(id,now) { return this.moderation.notices(id,now); }
+  securityConnection(id,ip,now) { return this.moderation.connection(id,ip,now); }
+  securityConnections(id,now) { return this.moderation.connections(id,now); }
+  relayAcknowledge(body,now) { return this.moderation.acknowledge(body,now); }
 
   rememberLegacyNumbers(key, inventory) {
     if (!Array.isArray(inventory) || this.sql.exec("SELECT 1 FROM managed_channel_numbers WHERE key=?", key).toArray().length) return;
@@ -142,6 +168,7 @@ export class StudioIndex extends DurableObject {
     const existing = this.get(key, true);
     if (existing && creating) return existing.profile.key_hash === profile.key_hash ? "replay" : "conflict";
     if (!existing && !creating) return "missing";
+    if(!existing&&this.sql.exec('SELECT COUNT(*) AS n FROM profiles').one().n>=4096)throw new Error('Directory registration capacity reached. Existing Studios remain available; contact support.');
     if (expectedGeneration && existing?.generation !== expectedGeneration) return "changed";
     const owner = this.sql.exec("SELECT key FROM profiles WHERE slug=?", profile.slug).toArray()[0];
     if (owner && owner.key !== key) return "conflict";
@@ -240,6 +267,7 @@ export class StudioIndex extends DurableObject {
     const row = this.sql.exec("SELECT generation,profile FROM profiles WHERE key=?", key).toArray()[0];
     if (!row || row.generation !== generation) return;
     const profile = JSON.parse(row.profile);
+    if(this.moderation.active(now).some(r=>r.creator===profile.id&&!r.channel))return;
     if (observed.version) profile.creator_version = observed.version;
     if (observed.cinemaProtocol) profile.cinema_protocol = observed.cinemaProtocol;
     if (healthy) {

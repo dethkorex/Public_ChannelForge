@@ -44,7 +44,7 @@ test("registration survives origin outages, missing heartbeats and directory res
         return directory.fetch(request, env);
       }
     };`},
-    ...await Promise.all(["index","worker","diagnostics"].map(async name => ({
+    ...await Promise.all(["index","worker","diagnostics","moderation"].map(async name => ({
       type:"ESModule",path:"src/"+name+".js",contents:await readFile(new URL("../src/"+name+".js",import.meta.url),"utf8")
     })))];
   let healthy = true, cinemaAvailable = false, version = "3.6.2";

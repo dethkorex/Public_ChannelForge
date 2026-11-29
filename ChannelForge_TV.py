@@ -28,7 +28,7 @@ from linux_runtime import (
 from release_metadata import read_latest_release, version_tuple
 from windows_distribution import clean_windows_update_cache, published_hash, verified_download, verified_windows_setup, windows_setup_asset, windows_update_cache
 
-VERSION = "4.6.7"
+VERSION = "4.6.8"
 VERSION_LABEL = f"Alpha Version {VERSION.removesuffix('.0')}"
 DIRECTORY = "https://channelforge-directory.fresh-anorak.workers.dev/v1/catalog"
 DIRECTORY_FALLBACK = "https://raw.githubusercontent.com/dethkorex/Public_ChannelForge/main/directory/catalog.json"
@@ -780,8 +780,18 @@ async function readStudioGuide(url, asJson){
         clearTimeout(deadline);
     }
 }
+function prohibitedAdultMedia(item){
+    if(!item||typeof item!=='object')return false;
+    const rating=String(item.content_rating||item.OfficialRating||item.channel_rating||'').trim().toUpperCase().replace(/^(?:US|USA|MPAA)[: -]+/,'');
+    if(['X','XX','XXX','X-RATED','XXX-RATED','R18','18XXX','PORN','PORNOGRAPHIC'].includes(rating))return true;
+    if(['is_adult','adult','IsAdult','pornographic'].some(key=>item[key]===true))return true;
+    const explicit=['porn','pornography','pornographic','adult entertainment','hardcore pornography','hentai'];
+    return ['genres','tags','program_tags'].some(key=>[].concat(item[key]||[]).some(value=>explicit.includes(String(value).trim().toLowerCase())));
+}
 function studioGuideRows(creator,value){
     return value.channels.filter(channel=>channel.stream_url&&channel.online!==false&&
+        !prohibitedAdultMedia(channel)&&!(channel.programs||[]).some(prohibitedAdultMedia)&&
+        !(creator.blocked_channel_ids||[]).includes(channel.id)&&
         !['offline','reconnecting'].includes(channel.state)&&!((channel.air_until_epoch_ms||Date.parse(channel.air_until))<=Date.now()))
         .map(channel=>({...channel,creator_name:creator.name,studio_id:creator.public_id||creator.id||creator.playlist_url,
             state:channel.state||(channel.online?'broadcasting':'standby'),
@@ -935,7 +945,7 @@ function movieRecords(creator,value){
     const seen=new Set();
     if(!Array.isArray(value.items))return [];
     return value.items.filter(item=>{
-        if(item?.type!=='movie')return false;
+        if(item?.type!=='movie'||prohibitedAdultMedia(item))return false;
         const key=movieKey(item);
         if(seen.has(key))return false;
         seen.add(key);return true;

@@ -1,4 +1,5 @@
-const json = (value, status = 200) => new Response(JSON.stringify(value), {status, headers:{"content-type":"application/json; charset=utf-8","access-control-allow-origin":"*","cache-control":value.creators && status===200?"public, max-age=30":"no-store"}});
+import {secretMatches} from './moderation.js';
+const json = (value, status = 200) => new Response(JSON.stringify(value), {status, headers:{"content-type":"application/json; charset=utf-8","access-control-allow-origin":"*","cache-control":"no-store"}});
 const text = value => String(value || "").trim();
 const slugify = value => text(value).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60);
 const token = () => [...crypto.getRandomValues(new Uint8Array(32))].map(value=>value.toString(16).padStart(2,"0")).join("");
@@ -221,6 +222,8 @@ async function register(request, env) {
   const key_hash = await hash(apiKey);
   const index = indexFor(env);
   const prior = await index.get("creator:" + id, true);
+  if ((await index.moderationActive(epoch())).some(r=>r.creator===id&&!r.channel))
+    return json({error:'This Studio is restricted. Open its dashboard for the reason.',...await index.creatorNotices(id,epoch())},403);
   if (prior && prior.profile.key_hash === key_hash) {
     if (numbers === null && Object.entries(profile).every(([field,value]) => prior.profile[field] === value))
       return json({creator:publicCreator(prior.profile), api_key:apiKey, heartbeat_supported:true}, 200);
@@ -251,6 +254,7 @@ async function ownedRegistration(request, env, id) {
       !crypto.subtle.timingSafeEqual(encoder.encode(creator.key_hash), encoder.encode(await hash(secret)))) {
     return null;
   }
+  await indexFor(env).securityConnection(id, request.headers.get('cf-connecting-ip'), epoch());
   return current;
 }
 
@@ -263,6 +267,8 @@ async function enrollRelay(request, env, id = "") {
   }
   const current = await ownedRegistration(request, env, id);
   if (!first && !current) return json({error:"Invalid creator key."}, 403);
+  if ((await indexFor(env).moderationActive(epoch())).some(r=>r.creator===id&&!r.channel))
+    return json({error:'This Studio is restricted. Open its dashboard for the reason.',...await indexFor(env).creatorNotices(id,epoch())},403);
   const owner = current ? {registered_origin:mediaBase(new URL(current.profile.guide_url), "/exports/guide.xml")} : {provisional:true};
   if (!env.RELAY_ENROLL_URL || !env.RELAY_ENROLL_TOKEN)
     return json({error:"ChannelForge relay enrollment is unavailable."}, 503);
@@ -312,15 +318,16 @@ async function update(request, env, id, heartbeat) {
       await Promise.all([env.CREATORS.delete(key), env.CREATORS.delete("slug:" + creator.slug)]);
     }
     await index.remove(key);
-    return json({ok:true});
+    return json({ok:true,...await index.creatorNotices(id,epoch())});
   }
   const body = await readBody(request);
   if (heartbeat) {
     if (!reportedStates.has(body.state)) return json({error:"Unknown studio state."}, 400);
     await index.heartbeat(key, epoch(), body.state);
-    return json({ok:true});
+    return json({ok:true,...await index.creatorNotices(id,epoch())});
   }
   const numbers = body.channel_numbers === undefined ? null : channelNumberList(body.channel_numbers);
+  if((await index.moderationActive(epoch())).some(r=>r.creator===id&&!r.channel))return json({error:'This Studio is restricted.',...await index.creatorNotices(id,epoch())},403);
   return saveProfile(env, index, current, validate(body), undefined, numbers);
 }
 
@@ -331,8 +338,13 @@ function numberConflict(number) {
 async function manageChannelNumbers(request, env, id) {
   if (!await ownedRegistration(request, env, id)) return json({error:"Invalid creator key."}, 403);
   const data = await readBody(request);
-  const entries = channelNumberList(data.channels);
+  let entries = channelNumberList(data.channels);
   if (data.mode !== "reserve" && data.mode !== "sync") throw new Error("Invalid channel number operation.");
+  const restrictions=(await indexFor(env).moderationActive(epoch())).filter(r=>r.creator===id);
+  if(restrictions.some(r=>!r.channel))return json({error:'This Studio is restricted.'},403);
+  const blocked=new Set(restrictions.map(r=>r.channel));
+  if(data.mode==='reserve'&&entries.some(c=>blocked.has(c.id)))return json({error:'This channel is restricted. Open the Studio dashboard for the reason.'},403);
+  entries=entries.filter(c=>!blocked.has(c.id));
   const status = await indexFor(env).channelNumbers("creator:" + id, entries, data.mode);
   if (status === "missing") return json({error:"Studio sharing was removed."}, 404);
   if (status.startsWith("number:")) return numberConflict(status.slice(7));
@@ -415,7 +427,12 @@ async function catalog(env) {
     const profile = row.profile ? JSON.parse(row.profile) : legacy.get(row.key);
     if (profile && isSupportedCreator(profile.creator_version)) creators.push(catalogEntry(row, profile, now, grace));
   }
-  const distinct = distinctCatalogRoutes(creators);
+  const restrictions=await indexFor(env).moderationActive(now);
+  const allowed=creators.filter(c=>!restrictions.some(r=>r.creator===c.id&&!r.channel)).map(c=>{
+    const blocked=restrictions.filter(r=>r.creator===c.id).map(r=>r.channel);
+    return {...c,blocked_channel_ids:blocked,...(c.channel_inventory?{channel_inventory:c.channel_inventory.filter(ch=>!blocked.includes(ch.id))}:{})};
+  });
+  const distinct = distinctCatalogRoutes(allowed);
   distinct.sort((a,b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   return json({version:1, registrations_complete:migrated && missing.every(key=>legacy.has(key) && legacy.get(key)), generated_at:now, creators:distinct});
 }
@@ -450,6 +467,50 @@ export default {
     try {
       const {pathname} = new URL(request.url);
       const {method} = request;
+      const index=indexFor(env), now=epoch();
+      if(pathname==='/v1/relay/ack'&&method==='POST') {
+        if(!await secretMatches(request,env.RELAY_ENROLL_TOKEN)) return json({error:'Relay authentication required.'},403);
+        return json(await index.relayAcknowledge(await readBody(request),now));
+      }
+      if(pathname.startsWith('/v1/admin/')) {
+        if(!await secretMatches(request,env.ADMIN_TOKEN)) return json({error:'Owner authentication required.'},403);
+        if(pathname==='/v1/admin/snapshot'&&method==='GET') {
+          const entries=await index.entries();
+          const snapshot=await index.moderationSnapshot(now);
+          const expected=await hash(JSON.stringify(snapshot.restrictions.map(({creator,channel,expires})=>({channel,creator,expires}))));
+          if(snapshot.relay.enforced&&snapshot.relay.policy_hash!==expected) snapshot.relay.message='VPS guard connected · waiting for the newest policy to be applied.';
+          const creators=entries.rows.filter(r=>r.profile).map(r=>{
+            const p=JSON.parse(r.profile), visible=catalogEntry(r,p,now,gracePeriod(env));
+            return {...publicCreator(p),channel_inventory:p.channel_inventory||[],last_heartbeat:r.heartbeat||0,online:visible.online,state:visible.state,last_ok:visible.last_ok,
+              platform_removed:snapshot.restrictions.some(m=>m.creator===p.id&&!m.channel&&m.action==='remove')};
+          });
+          for(const target of snapshot.targets) {
+            let creator=creators.find(c=>c.id===target.creator);
+            if(!creator){creator={id:target.creator,name:target.creator_name,channel_inventory:[],online:false,state:'Unregistered',platform_removed:snapshot.restrictions.some(m=>m.creator===target.creator&&!m.channel&&m.action==='remove')};creators.push(creator);}
+            if(target.channel&&!creator.channel_inventory.some(c=>c.id===target.channel))creator.channel_inventory.push({id:target.channel,name:target.channel_name||'Previously moderated channel',number:target.number||'',state:'Removed / unavailable',moderated_history:true});
+          }
+          return json({generated_at:now,...snapshot,creators});
+        }
+        if(pathname==='/v1/admin/moderate'&&method==='POST') return json(await index.moderationAct(await readBody(request),now));
+        if(pathname==='/v1/admin/notices'&&method==='POST') return json(await index.moderationPin(await readBody(request),now));
+        if(pathname==='/v1/admin/connections'&&method==='GET') return json({records:await index.securityConnections(new URL(request.url).searchParams.get('creator')||'',now)});
+        return json({error:'Unknown owner operation.'},404);
+      }
+      if(pathname==='/v1/moderation'&&method==='GET') {
+        const restrictions=await index.moderationActive(now), entries=await index.entries();
+        // Public enforcement policy contains only identifiers/routes already published in the guide.
+        return json({generated_at:now,restrictions:restrictions.map(({creator,channel,expires})=>({creator,channel,expires})),
+          studios:entries.rows.filter(r=>r.profile).map(r=>{const p=JSON.parse(r.profile);return {id:p.id,status_url:p.status_url};})});
+      }
+      if(pathname==='/setup'&&method==='GET') {
+        const script=await env.CREATORS.get(env.MODERATION_INSTALLER||'relay:moderation-installer');
+        return new Response(script||'Installer unavailable',{status:script?200:404,headers:{'content-type':'text/plain','cache-control':'no-store'}});
+      }
+      const notices=pathname.match(/^\/v1\/creators\/([a-f0-9-]{8,64})\/notices$/);
+      if(notices&&method==='GET') {
+        if(!await ownedRegistration(request,env,notices[1])) return json({error:'Invalid creator key.'},403);
+        return json(await index.creatorNotices(notices[1],now));
+      }
       if (method === "OPTIONS") return new Response(null, {headers: {
         "access-control-allow-origin": "*",
         "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",
@@ -461,13 +522,7 @@ export default {
         return Response.redirect("https://github.com/dethkorex/Public_ChannelForge/releases/latest/download/ChannelForgeTV-FireTV.apk", 302);
       }
       if (method === "GET" && pathname === "/v1/catalog") {
-        const cache = globalThis.caches?.default;
-        const key = new Request(new URL(pathname, request.url));
-        const cached = await cache?.match(key);
-        if (cached) return cached;
-        const result = await catalog(env);
-        if (cache && ctx) ctx.waitUntil(cache.put(key, result.clone()));
-        return result;
+        return await catalog(env);
       }
       if (env.ROLLBACK_SNAPSHOT && ["POST","PUT","DELETE"].includes(method) && !pathname.endsWith("/heartbeat"))
         return json({error:"Directory registration is temporarily frozen for maintenance."},503);

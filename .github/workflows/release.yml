@@ -52,6 +52,9 @@ jobs:
           $result = npx --yes brs@0.45.0 --root tests/roku tv/roku/components/CatalogState.brs tv/roku/components/MovieBookmarks.brs tv/roku/components/MainScene.brs tv/roku/components/DeepLink.brs tests/roku/recovery.brs
           $result
           if ($LASTEXITCODE -ne 0 -or $result -cnotcontains 'PASS Roku discovery and recovery') { exit 1 }
+          $result = npx --yes brs@0.45.0 --root tests/roku tv/roku/components/ContentPolicy.brs tests/roku/content-policy.brs
+          $result
+          if ($LASTEXITCODE -ne 0 -or $result -cnotcontains 'PASS Roku content policy') { exit 1 }
 
   windows-installer:
     needs: test

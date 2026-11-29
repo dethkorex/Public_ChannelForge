@@ -13,5 +13,6 @@
     <field id="ratings" type="array" />
     <field id="total" type="integer" />
   </interface>
+  <script type="text/brightscript" uri="ContentPolicy.brs" />
   <script type="text/brightscript" uri="VaultTask.brs" />
 </component>

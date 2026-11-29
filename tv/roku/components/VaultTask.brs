@@ -49,6 +49,7 @@ sub load()
 end sub
 sub appendMovie(root as object, seen as object, match as object, item as dynamic)
   if type(item) <> "roAssociativeArray" or GetInterface(item.title, "ifString") = invalid then return
+  if prohibitedAdultMedia(item) then return
   if item.type <> "movie" or item.stream_url = invalid or item.stream_url = "" then return
   year = ""
   if item.year <> invalid then year = item.year.ToStr()

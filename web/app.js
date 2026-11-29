@@ -532,6 +532,13 @@ function renderJellyfinConnections() {
 }
 async function refresh() {
   state = await api("/api/status");
+  const noticeBox=$("#directory-notices"), messages=state.config.directory_notices||{};
+  if(noticeBox){
+    const expiry=n=>n?` Until ${new Date(n*1000).toLocaleString()}.`:"";
+    const content=[...(messages.restrictions||[]).map(r=>`<article class="panel"><h3>${r.channel?`Channel restriction · ${escapeHtml(state.channels.find(c=>c.id===r.channel)?.name||r.channel)}`:'Studio restriction'}</h3><p>${escapeHtml(r.reason)}${escapeHtml(expiry(r.expires))}</p><p>For review or setup help, contact <a href="https://discord.gg/Kug9rZQP2D" target="_blank" rel="noopener">ChannelForge support</a>. Your local lineup is preserved.</p></article>`),
+      ...(messages.notices||[]).map(n=>`<article class="panel"><h3>${escapeHtml(n.title)}</h3><p style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(n.message)}</p></article>`)].join('');
+    noticeBox.hidden=!content;if(noticeBox.innerHTML!==content)noticeBox.innerHTML=content;
+  }
   $("#version").textContent = `v${state.version}`;
   $("#plex-url").value = state.config.plex_url;
   $("#bind-host").value = state.config.bind_host;
