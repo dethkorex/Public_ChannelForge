@@ -854,6 +854,33 @@ function buildMediaChoices(items, librarySection, libraryName = "", individualEp
   return [...groups.values()];
 }
 
+function uniqueBuilderMovies(choices, sources) {
+  // Collapse only the combined picker. A specific library still exposes its
+  // copies, and saved lineups retain their original playable source references.
+  const libraries = new Map(sources.map(library => [library.key, library]));
+  const movies = new Map(), result = [];
+  const priority = choice => {
+    const library = libraries.get(choice.section);
+    return library?.shared || library?.source === "plex-shared" ||
+      choice.plex_server_id || String(choice.section).startsWith("plex:") ? 1 : 0;
+  };
+  const tieBreak = choice => JSON.stringify([choice.section, choice.plex_server_id || "", String(choice.id)]);
+  for (const choice of choices) {
+    const title = String(choice.title || "").normalize("NFKC").toLocaleLowerCase("en-US")
+      .replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
+    const year = String(choice.year || "").trim();
+    // Unknown dates cannot distinguish remakes reliably; keep those separate.
+    if (choice.type !== "movie" || !title || !/^\d{4}$/.test(year)) {
+      result.push(choice);
+      continue;
+    }
+    const key = JSON.stringify([title, year]), previous = movies.get(key);
+    if (!previous || priority(choice) < priority(previous) ||
+        (priority(choice) === priority(previous) && tieBreak(choice) < tieBreak(previous))) movies.set(key, choice);
+  }
+  return [...result, ...movies.values()];
+}
+
 async function loadMedia(section) {
   const request = ++mediaLoadRequest;
   const status = $("#media-status");
@@ -886,7 +913,8 @@ async function loadMedia(section) {
     await Promise.all(Array.from({length: Math.min(3, sources.length)}, fetchTitles));
     if (request !== mediaLoadRequest || !builderIsOpen()) return;
     if (failures.length && failures.length === sources.length) throw new Error(failures[0]);
-    groupedMediaChoices = choices.sort((a,b) => a.title.localeCompare(b.title) || a.section.localeCompare(b.section));
+    groupedMediaChoices = (section === builderLibraryPool ? uniqueBuilderMovies(choices, sources) : choices)
+      .sort((a,b) => a.title.localeCompare(b.title) || a.section.localeCompare(b.section));
     if (selectedLineup.size) {
       const media = new Map(choices.flatMap(choice => choice.items.map(item => [mediaIdentity(item), item])));
       for (const choice of selectedLineup.values()) for (const item of choice.items) {
