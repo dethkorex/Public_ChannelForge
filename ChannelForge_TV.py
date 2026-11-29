@@ -28,7 +28,7 @@ from linux_runtime import (
 from release_metadata import read_latest_release, version_tuple
 from windows_distribution import clean_windows_update_cache, published_hash, verified_download, verified_windows_setup, windows_setup_asset, windows_update_cache
 
-VERSION = "4.6.6"
+VERSION = "4.6.7"
 VERSION_LABEL = f"Alpha Version {VERSION.removesuffix('.0')}"
 DIRECTORY = "https://channelforge-directory.fresh-anorak.workers.dev/v1/catalog"
 DIRECTORY_FALLBACK = "https://raw.githubusercontent.com/dethkorex/Public_ChannelForge/main/directory/catalog.json"
@@ -1589,7 +1589,9 @@ function play(url,media=null,continuing=false){
     $('#close').hidden=liveMode;
     $('#close').classList.toggle('cinema-eject',!liveMode);
     $('#close').textContent='⏏  Eject movie';
-    v.controls=!liveMode;updateTunedIndicator(activeMedia,'CONNECTING…');setBuffering(true,'Connecting to the studio…');showPlayerControls();renderLiveGuide();
+    v.controls=!liveMode;updateTunedIndicator(activeMedia,'CONNECTING…');setBuffering(true,'Connecting to the studio…');
+    if(!continuing)showPlayerControls();else schedulePlayerControlsHide();
+    renderLiveGuide();
     v.autoplay=!activeMedia.transportPending;
     v.classList.add('playing');$('#close').classList.toggle('show',!liveMode);
     v.removeAttribute('src');v.load();
@@ -1810,12 +1812,11 @@ function stopPlayer(){
                 activeMedia.transition={title:next.title,at:Date.parse(program.stop)};
                 activeMedia.channel=channel;
                 updateTunedIndicator(activeMedia,'LIVE');
-                showPlayerControls();
             }
         }
         if(progressed&&playbackTimer){
             clearTimeout(playbackTimer);playbackTimer=null;
-            setBuffering(false);showPlayerControls();
+            setBuffering(false);schedulePlayerControlsHide();
             setPlayerState(liveMode?'● LIVE · NO PAUSE OR REWIND':'PLAYING');
         }
     });
@@ -2068,9 +2069,6 @@ document.addEventListener('input',event=>{
         showPlayerControls();
     }
 });
-document.addEventListener('focusin',event=>{
-    if(event.target.matches('[data-live-volume]'))showPlayerControls();
-});
 function updateTunedIndicator(media,status='PLAYING'){
     const box=$('#tuned-channel'),hud=$('#player-hud'),bug=$('#player-bug');
     if(!media){
@@ -2126,9 +2124,31 @@ function closeVideoView(){
     }
     else minimizePlayer();
 }
-function showPlayerControls(){document.body.classList.remove('player-controls-hidden');clearTimeout(playerControlsTimer);if(!playerMini&&!$('#player-state.error')&&$('#player-buffer')?.hidden)playerControlsTimer=setTimeout(()=>{if(!document.activeElement?.matches('[data-live-volume]'))document.body.classList.add('player-controls-hidden')},3200)}
+function schedulePlayerControlsHide(){
+    clearTimeout(playerControlsTimer);
+    if(!playerMini&&!document.body.classList.contains('player-controls-hidden')&&!$('#player-state.error')){
+        playerControlsTimer=setTimeout(()=>document.body.classList.add('player-controls-hidden'),3200);
+    }
+}
+function showPlayerControls(){
+    if(!activeStreamUrl)return;
+    document.body.classList.remove('player-controls-hidden');
+    schedulePlayerControlsHide();
+}
+let playerPointerPosition=null;
+function playerPointerMoved(event){
+    if(!event.isTrusted)return;
+    const point=[event.clientX,event.clientY];
+    if(!playerPointerPosition){playerPointerPosition=point;return}
+    if(Math.hypot(point[0]-playerPointerPosition[0],point[1]-playerPointerPosition[1])<4)return;
+    playerPointerPosition=point;
+    showPlayerControls();
+}
 function surfChannel(direction){if(!liveChannels.length)return;let index=liveChannels.findIndex(channel=>channel.stream_url===activeStreamUrl);index=index<0?0:(index+direction+liveChannels.length)%liveChannels.length;let channel=liveChannels[index],program=programAt(channel);play(channel.stream_url,{kind:'live',channel,title:program?.title||channel.name})}
-document.addEventListener('mousemove',showPlayerControls,{passive:true});document.addEventListener('keydown',showPlayerControls);document.addEventListener('click',event=>{let surf=event.target.closest('[data-player-surf]');if(surf)surfChannel(Number(surf.dataset.playerSurf)||1);if(event.target.closest('[data-player-guide]'))minimizePlayer()});
+document.addEventListener('mousemove',playerPointerMoved,{passive:true});
+document.addEventListener('keydown',event=>{if(event.isTrusted)showPlayerControls()});
+document.addEventListener('pointerdown',event=>{if(event.isTrusted)showPlayerControls()},{passive:true});
+document.addEventListener('click',event=>{if(event.isTrusted)showPlayerControls();let surf=event.target.closest('[data-player-surf]');if(surf)surfChannel(Number(surf.dataset.playerSurf)||1);if(event.target.closest('[data-player-guide]'))minimizePlayer()});
 '''
 CONTROLLER_JS = r'''
 function tvFocusTargets(){let dialog=document.querySelector('dialog[open]'),scope=dialog||document;return[...scope.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter(element=>!element.hidden&&element.offsetParent!==null&&getComputedStyle(element).visibility!=='hidden')}

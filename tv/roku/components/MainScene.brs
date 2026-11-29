@@ -77,6 +77,8 @@ sub init()
   m.liveControlButtons[3].observeField("buttonSelected", "returnFromLivePlayback")
   m.liveControlsTimer = m.top.findNode("liveControlsTimer")
   m.liveControlsTimer.observeField("fire", "refreshLiveControls")
+  m.controlsIdleTimer = m.top.findNode("controlsIdleTimer")
+  m.controlsIdleTimer.observeField("fire", "hideIdlePlaybackControls")
   m.homeWatch.observeField("buttonSelected", "watchHomeChannel")
   m.homeChannels.observeField("itemSelected", "watchHomeSelection")
   m.homeMovies.observeField("itemSelected", "selectHomeMovie")
@@ -552,6 +554,20 @@ sub showLivePlaybackControls()
   refreshLiveControls()
   m.liveControlButtons[0].SetFocus(true)
   m.liveControlsTimer.control = "start"
+  restartControlsIdleTimer()
+end sub
+sub restartControlsIdleTimer()
+  m.controlsIdleTimer.control = "stop"
+  m.controlsIdleTimer.control = "start"
+end sub
+sub hideIdlePlaybackControls()
+  if not m.liveControls.visible then return
+  if m.top.dialog <> invalid or (m.activeMovie <> invalid and m.video.state = "paused") or m.seekPreview.visible
+    restartControlsIdleTimer()
+    return
+  end if
+  hideLiveControls()
+  if not m.guide.visible then m.playbackInput.SetFocus(true)
 end sub
 sub refreshLiveControls()
   if m.activeMovie <> invalid
@@ -594,9 +610,10 @@ sub refreshLiveControls()
   m.liveControlButtons[0].text = "Quality · " + quality
 end sub
 sub hideLiveControls()
-  if m.seekPreview <> invalid then hideMoviePreview()
+  if m.seekPreview <> invalid and m.seekPreview.visible then hideMoviePreview()
   m.liveControls.visible = false
   m.liveControlsTimer.control = "stop"
+  m.controlsIdleTimer.control = "stop"
 end sub
 sub liveChannelUp()
   if m.activeMovie <> invalid then seekMovie(-30) : return
@@ -1590,7 +1607,7 @@ sub playChannel(index as integer)
   showBuffering("CONNECTING TO THE STUDIO", item.title)
   m.video.content = playbackContent(item, false, item.continuous = true) : m.video.visible = true : m.video.control = "play" : m.guide.visible = false : m.playbackInput.SetFocus(true)
   startPlaybackDeadline()
-  showChannelBanner(item)
+  showLivePlaybackControls()
 end sub
 sub videoStateChanged()
   state = m.video.state
@@ -1847,12 +1864,8 @@ sub hideChannelBanner()
   m.top.findNode("bannerBg").visible = false
 end sub
 sub showChannelBanner(item as object)
-  ' Keep one playback surface. The old timed information banner had no actions.
-  if m.liveControls.visible
-    refreshLiveControls()
-  else
-    showLivePlaybackControls()
-  end if
+  ' Background progress and guide updates must not reveal or refocus controls.
+  if m.liveControls.visible then refreshLiveControls()
 end sub
 sub updateLiveProgramStop()
   previousStop = m.liveProgramStop
@@ -2053,6 +2066,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
     return false
   end if
   if m.liveControls.visible
+    restartControlsIdleTimer()
     if m.activeMovie <> invalid
       if key = "play" then toggleMoviePause() : return true
       if key = "fastforward" then seekMovie(30) : return true

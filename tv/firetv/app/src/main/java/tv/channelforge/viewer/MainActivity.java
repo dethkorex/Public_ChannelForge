@@ -110,6 +110,11 @@ public class MainActivity extends Activity {
     private TextView status, banner, updateButton;
     private LinearLayout bufferPanel, bannerPanel;
     private LinearLayout liveControls;
+    private final Runnable hideIdleLiveControls = () -> {
+        if (!liveControlsVisible()) return;
+        if (!hasWindowFocus()) armLiveControlsHide();
+        else hideLiveControls();
+    };
     private TextView liveControlChannel, liveControlProgram, liveControlNext, liveControlQuality;
     private ProgressBar liveControlProgress;
     private final Runnable liveControlClock = new Runnable() {
@@ -3665,7 +3670,7 @@ public class MainActivity extends Activity {
         upcomingShown = true;
         transitionAt = tunedProgramEnd;
         transitionTitle = next;
-        showBanner("COMING UP NEXT\n" + next, tunedChannel.logo);
+        if (liveControlsVisible()) refreshLiveControls();
     }
 
     private void refreshOnAirGuide(Channel channel) {
@@ -3813,12 +3818,25 @@ public class MainActivity extends Activity {
         bannerPanel.setVisibility(View.GONE);
         liveControls.setVisibility(View.VISIBLE);
         liveControlQuality.requestFocus();
+        liveControls.removeCallbacks(liveControlClock);
         liveControlClock.run();
+        armLiveControlsHide();
+    }
+
+    private void armLiveControlsHide() {
+        liveControls.removeCallbacks(hideIdleLiveControls);
+        if (liveControlsVisible()) liveControls.postDelayed(hideIdleLiveControls, 4000);
+    }
+
+    @Override public void onUserInteraction() {
+        super.onUserInteraction();
+        if (liveControlsVisible()) armLiveControlsHide();
     }
 
     private void hideLiveControls() {
         if (!liveControlsVisible()) return;
         liveControls.removeCallbacks(liveControlClock);
+        liveControls.removeCallbacks(hideIdleLiveControls);
         liveControls.setVisibility(View.GONE);
         if (!guideVisible) video.requestFocus();
     }
@@ -4183,7 +4201,7 @@ public class MainActivity extends Activity {
         else video.requestFocus();
         video.removeCallbacks(continueLive);
         continueLive.run();
-        showChannelBanner(tunedChannel);
+        showChannelBanner(tunedChannel, true);
     }
 
     private void playMovie(VaultItem movie) {
@@ -4230,6 +4248,20 @@ public class MainActivity extends Activity {
     }
 
     private void showChannelBanner(Channel channel) {
+        showChannelBanner(channel, false);
+    }
+
+    private void showChannelBanner(Channel channel, boolean userInitiated) {
+        if (liveControlsVisible()) {
+            refreshLiveControls();
+            if (userInitiated) armLiveControlsHide();
+            return;
+        }
+        if (!userInitiated) return;
+        if (tvTheme) {
+            showLiveControls();
+            return;
+        }
         String message = "CH " + displayNumber(channel, channelIndex) + "   " + channel.name;
         String[] titles = currentAndNext(channel);
         if (!titles[0].isEmpty()) message += "\nNOW  " + titles[0];

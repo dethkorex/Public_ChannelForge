@@ -301,6 +301,7 @@
       <ForgeButton id="liveGuide" text="Guide" translation="[1672,904]" width="150" height="78" />
     </Group>
     <Timer id="liveControlsTimer" duration="1" repeat="true" />
+    <Timer id="controlsIdleTimer" duration="4" repeat="false" />
     <Group id="seekPreview" visible="false" translation="[690,475]">
       <Poster uri="pkg:/images/panel.9.png" width="540" height="350" />
       <Poster id="seekFrame" translation="[30,18]" width="480" height="270" loadDisplayMode="scaleToFit" />

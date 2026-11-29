@@ -289,7 +289,10 @@ class TvAppTests(unittest.TestCase):
 const assert = require('node:assert/strict');
 const handlers = {}, retries = [], messages = [], awake = [];
 const video = {currentTime: 10, volume: 0.8, addEventListener: (event, fn) => handlers[event] = fn};
-const $ = () => video, programAt = () => null, setBuffering = () => {}, armPlaybackDeadline = () => {};
+let currentProgram = null, reveals = 0, hideSchedules = 0;
+const $ = () => video, programAt = () => currentProgram, setBuffering = () => {}, armPlaybackDeadline = () => {};
+const showPlayerControls = () => reveals++, schedulePlayerControlsHide = () => hideSchedules++;
+const updateTunedIndicator = () => {};
 const advanceLive = failed => retries.push(failed), setPlayerState = message => messages.push(message);
 const setPlaybackAwake = active => awake.push(active);
 let now = 100, playingSince = 0, lastPlaybackTime = -1, playbackTimer, liveBoundaryTimer, playbackGeneration = 1;
@@ -340,6 +343,14 @@ now += 5000; video.currentTime += 5; handlers.timeupdate();
 assert.equal(liveRetries, 2);
 now += 25000; video.currentTime += 25; handlers.timeupdate();
 assert.equal(liveRetries, 0);
+currentProgram = {start:new Date(now-60000).toISOString(),stop:new Date(Date.now()+1000).toISOString()};
+activeMedia.channel = {programs:[currentProgram,{title:'Next program'}]};
+activeMedia.programStart = currentProgram.start;
+playbackTimer = 1;
+video.currentTime += 1;handlers.timeupdate();
+assert.equal(reveals,0,'upcoming program and buffering recovery do not reopen the menu');
+assert.equal(hideSchedules,1,'recovery only maintains idle hiding');
+currentProgram = null;
 liveMode = false; video.currentTime = 3; handlers.seeked(); handlers.timeupdate();
 assert.equal(activeMedia.resumeAt, 3);
 assert.equal(movieRetries, 2);
@@ -379,6 +390,38 @@ assert.equal(awake.at(-1), false, 'completed playback releases the display');
                                + tv.HTML[audio_start:audio_end] + tv.HTML[start:end] + checks, encoding="utf-8")
             checked = subprocess.run(["node", str(program)], encoding="utf-8", capture_output=True, timeout=30)
         self.assertEqual(checked.returncode, 0, checked.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to exercise playback controls")
+    def test_controls_stay_hidden_on_background_updates_and_ignore_pointer_jitter(self):
+        start = tv.HTML.index("function schedulePlayerControlsHide()")
+        end = tv.HTML.index("function surfChannel(", start)
+        script = r"""
+const assert = require('node:assert/strict');
+const classes = new Set(['player-controls-hidden']);
+const document = {body:{classList:{add:x=>classes.add(x),remove:x=>classes.delete(x),contains:x=>classes.has(x)}}};
+let timer, playerControlsTimer, playerMini=false, activeStreamUrl='live';
+const $ = () => null;
+const clearTimeout = () => {timer=null};
+const setTimeout = fn => {timer=fn;return 1};
+""" + tv.HTML[start:end] + r"""
+schedulePlayerControlsHide();
+assert(classes.has('player-controls-hidden'));
+assert.equal(timer,null,'background recovery cannot schedule a reveal');
+playerPointerMoved({isTrusted:true,clientX:100,clientY:100});
+playerPointerMoved({isTrusted:true,clientX:101,clientY:101});
+assert(classes.has('player-controls-hidden'),'stationary cursor and tiny jitter do not reopen controls');
+playerPointerMoved({isTrusted:false,clientX:300,clientY:300});
+assert(classes.has('player-controls-hidden'),'synthetic movement does not reopen controls');
+playerPointerMoved({isTrusted:true,clientX:110,clientY:100});
+assert(!classes.has('player-controls-hidden'),'real movement opens controls');
+assert.equal(typeof timer,'function');
+timer();
+assert(classes.has('player-controls-hidden'),'controls hide after idle even when the last control retains focus');
+showPlayerControls();
+assert(!classes.has('player-controls-hidden'),'explicit input opens controls again');
+"""
+        result = subprocess.run(["node", "-"], input=script, encoding="utf-8", capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_desktop_awake_request_releases_on_pause_and_shutdown(self):
         backend = "inhibit_windows_playback" if tv.sys.platform == "win32" else "inhibit_linux_playback"

@@ -63,6 +63,7 @@ sub main()
 
   m.liveControls = {visible: false}
   m.liveControlsTimer = {}
+  m.controlsIdleTimer = {}
   m.guide = {visible: false}
   m.video = {state: "buffering", content: {title: "QA"}, position: 15, visible: true}
   m.bufferTitle = {} : m.bufferDetails = {} : m.bufferPanel = {}
@@ -240,6 +241,21 @@ sub main()
   verify(moviePreviewUrl("https://relay.example/exports/guide.xml", "viewer", 37) = "", "Guide URLs cannot become movie thumbnail requests")
   linked = parseDeepLink({mediaType:"live", contentId:"public-studio:" + String(16,"a")})
   verify(linked <> invalid and linked.kind = "livefeed", "Roku dashboard live media type opens a live-feed deep link")
+  m.liveControls = {visible:false}
+  showChannelBanner({})
+  verify(not m.liveControls.visible, "Background playback metadata cannot reopen controls")
+  m.liveControls.visible = true
+  m.liveControlsTimer = {control:"start"}
+  m.controlsIdleTimer = {control:"start"}
+  m.seekPreview = {visible:false}
+  m.activeMovie = invalid
+  m.top.dialog = invalid
+  m.guide.visible = false
+  m.playbackInput = focusTarget(false)
+  hideIdlePlaybackControls()
+  verify(not m.liveControls.visible and m.playbackInput.focused, "Idle hides controls and restores remote playback focus")
+  showChannelBanner({})
+  verify(not m.liveControls.visible, "Later guide updates leave idle controls hidden")
   print "PASS Roku discovery and recovery"
 end sub
 
