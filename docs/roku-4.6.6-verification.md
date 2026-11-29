@@ -1,6 +1,6 @@
 # Roku 4.6.6 candidate verification
 
-Recorded 28 November 2026. This candidate is not a public Store release.
+Recorded 28 November 2026. The signed package has passed the automated Store gates; final legal declarations and scheduling are pending owner confirmation.
 
 ## Verified
 
@@ -17,14 +17,15 @@ Recorded 28 November 2026. This candidate is not a public Store release.
 
 - Real movie seek thumbnails were verified through the owner's VPS, with distinct scene images at different offsets and physical Roku playback advancing after a seek. Frame extraction requires an active viewer lease and is bounded to one concurrent job, a short timeout and a finite cache.
 - The owner's installed Studio is now 4.6.6. Directory credentials, relay key files and channel IDs matched their pre-upgrade backup. Its accepted VPS route returned 4.6.6 and all seven channels.
-- A later private workflow (46203089548) passed all platform builds including the seek-thumbnail backend.
+- A later private workflow (46203089548) passed all platform builds including the seek-thumbnail backend. Final private workflow 46206007034 passed Windows/Linux tests, all platform packages, Roku compilation and the off-network IPv4 relay check at commit 1a96ea8.
 
 ## Remaining checks / limits
 
-- Re-run Store Static Analysis and App Behavior Analysis on the package with the required RSG 1.3 manifest and memory monitoring before submission.
-- Final screenshots, signed package and movie/live deep-link test parameters were saved in the Store portal. The corrected signed package was re-uploaded after physical navigation, Home Back exit, movie seek preview, and Store mediaType=live deep-link playback checks on RSG 1.3. The replacement passed static analysis with no blocking errors. Four conditional warnings remain: pre-Home dialog beacons (no pre-Home dialog exists) and voice email/PIN keyboards (the app only uses search and optional URL entry). App Behavior Analysis is queued for the replacement.
+- Final RSG 1.3 package passed Static Analysis without blocking errors. App Behavior Analysis passed all four checks (launch, deep linking, content playback performance and screensaver policy) on Roku Ultra 4640X / OS 16.0.4.00853.
+- Final screenshots, signed package and movie/live deep-link test parameters were saved in the Store portal. The corrected signed package was re-uploaded after physical navigation, Home Back exit, movie seek preview, and Store mediaType=live deep-link playback checks on RSG 1.3. The replacement passed static analysis with no blocking errors. Four conditional warnings remain: pre-Home dialog beacons (no pre-Home dialog exists) and voice email/PIN keyboards (the app only uses search and optional URL entry). App Behavior Analysis completed with four passes. The review movie was changed to an owner-hosted title after the originally selected shared Plex source returned HTTP 503; the package did not change.
 - Normal Home Back exit was physically verified (EXIT_USER_NAV), with shutdown diagnostics HTTP 204.
 - Private workflow 46204046614 passed an off-network IPv4 relay playback check from a GitHub-hosted Ubuntu runner. This establishes that network path, not every viewer network or Roku model.
+- No fresh 4.6.6 Fire TV hardware pass or physical Linux desktop pass was completed here; those packages passed the build/test workflow. The physical Roku checks and cloud Roku analysis do not cover every supported model.
 - Movie queries reported zero decoded width/height, so the device API did not establish measured 720p output. Full-length playback and recovery during a deliberately interrupted remote route remain unverified in this pass.
 
-Production 4.6.5 remains available. No 4.6.6 tag or public release was created in this pass.
+Roku publication is prepared for the earliest portal slot: 1 December 2026, 10:00 Pacific / 14:00 Atlantic. Submission requires owner confirmation of Roku’s final legal declarations. Public 4.6.6 builds will be published only through the gated release workflow.
