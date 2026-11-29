@@ -1,5 +1,11 @@
 # ChannelForge Alpha 4.6.8
 
+## Mandatory Studio update
+
+Public broadcasting now requires Studio Alpha 4.6.8 or later on Windows and Linux. Update from System → Check for updates, complete installation and reopen Studio. Existing channels, library connections, channel numbers and relay keys are preserved. Library scanning remains available. Updated Studios rejoin the guide after their publication health checks pass; older Studios remain unavailable for public playback until updated. Compatible TV viewers can continue watching updated broadcasters.
+
+The shared VPS cache ownership and cross-origin playback headers have been repaired. This server-side repair applies to all Studio routes.
+
 ## Creator guidelines and safer catalogs
 
 - Studio excludes content explicitly marked as pornography or X/XXX-rated when browsing libraries and Rewind Cinema. It also checks saved lineups before publishing or starting a broadcast.
