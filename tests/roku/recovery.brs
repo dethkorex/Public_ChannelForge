@@ -238,6 +238,8 @@ sub main()
   verify(Instr(1, preview, "/studio/" + String(16,"a") + "/api/public/movie-art?type=Frame&id=") > 0, "Seek thumbnail retains its Studio relay scope")
   verify(Instr(1, preview, "&at=37&viewer=viewer") > 0, "Seek thumbnail carries target time and active viewer lease")
   verify(moviePreviewUrl("https://relay.example/exports/guide.xml", "viewer", 37) = "", "Guide URLs cannot become movie thumbnail requests")
+  linked = parseDeepLink({mediaType:"live", contentId:"public-studio:" + String(16,"a")})
+  verify(linked <> invalid and linked.kind = "livefeed", "Roku dashboard live media type opens a live-feed deep link")
   print "PASS Roku discovery and recovery"
 end sub
 

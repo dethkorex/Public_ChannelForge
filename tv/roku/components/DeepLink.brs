@@ -7,6 +7,7 @@ function parseDeepLink(args as dynamic) as dynamic
   end for
   if GetInterface(kind, "ifString") = invalid or GetInterface(content, "ifString") = invalid then return invalid
   kind = LCase(kind)
+  if kind = "live" then kind = "livefeed"
   if kind = "livefeed"
     pattern = "^([a-zA-Z0-9_-]{1,80}):([a-f0-9]{16})$"
   else if kind = "movie"
