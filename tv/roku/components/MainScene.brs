@@ -139,19 +139,20 @@ sub init()
   m.insertMovie.observeField("buttonSelected", "insertSelectedMovie")
   m.moreMovies = m.top.findNode("moreMovies")
   m.moreMovies.observeField("buttonSelected", "loadMoreMovies")
-  m.movieFilters = {q: "", decade: "", genre: "", rating: ""}
+  m.movieFilters = {q: "", decade: "", genre: "", rating: "", kids_only: "0"}
   m.movieFilterButtons = []
   for index = 0 to 6
     button = m.top.findNode("movieDecade" + index.ToStr())
     button.observeField("buttonSelected", "movieDecadeSelected")
     m.movieFilterButtons.Push(button)
   end for
-  for each id in ["movieSearch", "movieGenre", "movieRating"]
+  for each id in ["movieSearch", "movieGenre", "movieRating", "movieKids"]
     m.movieFilterButtons.Push(m.top.findNode(id))
   end for
   m.top.findNode("movieSearch").observeField("buttonSelected", "searchMovies")
   m.top.findNode("movieGenre").observeField("buttonSelected", "chooseMovieGenre")
   m.top.findNode("movieRating").observeField("buttonSelected", "chooseMovieRating")
+  m.top.findNode("movieKids").observeField("buttonSelected", "toggleKidsMovies")
   m.tapeTimer = m.top.findNode("tapeTimer")
   m.tapeTimer.observeField("fire", "tapeMotionDone")
   m.ejectingMovie = false
@@ -1161,7 +1162,11 @@ sub vaultLoaded(event as object)
   if m.vaultTask.offset = 0
     m.movieGenres = m.vaultTask.genres
     m.movieRatings = m.vaultTask.ratings
-    m.status.text = m.vaultTask.total.ToStr() + " movies"
+    if m.movieFilters.kids_only = "1"
+      m.status.text = "Kids only · known ratings through age 16"
+    else
+      m.status.text = m.vaultTask.total.ToStr() + " movies"
+    end if
     genre = "All genres"
     rating = "All ratings"
     if m.movieFilters.genre <> "" then genre = m.movieFilters.genre
@@ -1244,6 +1249,19 @@ end sub
 sub chooseMovieRating()
   chooseMovieMetadata("rating")
 end sub
+sub toggleKidsMovies()
+  button = m.top.findNode("movieKids")
+  if m.movieFilters.kids_only = "1"
+    m.movieFilters.kids_only = "0"
+    button.text = "Kids only · 16 & under"
+    button.accent = ""
+  else
+    m.movieFilters.kids_only = "1"
+    button.text = "✓ Kids only · 16 & under"
+    button.accent = "green"
+  end if
+  reloadMovieFilters()
+end sub
 sub chooseMovieMetadata(kind as string)
   if m.vaultTask = invalid then return
   m.movieFilterKind = kind
@@ -1281,6 +1299,7 @@ sub reloadMovieFilters()
   cancelContentTask(m.vaultTask)
   m.vaultTask = task
   m.selectedMovie = invalid
+  m.vault.content = CreateObject("roSGNode", "ContentNode")
   m.top.findNode("movieDetails").visible = false
   m.moreMovies.visible = false
   m.status.text = "Finding movies…"

@@ -5,6 +5,12 @@ sub main()
   verify(not prohibitedAdultMedia({title: "xXx", content_rating: "PG-13"}), "title is not classified as pornography")
   verify(not prohibitedAdultMedia({content_rating: "TV-MA", genres: ["Adult Animation"]}), "mature mainstream content allowed")
   verify(not prohibitedAdultMedia({content_rating: "NC-17"}), "ordinary mature classification allowed")
+  for each rating in ["G", "PG-13", "TV-14", "UK:15", "FSK 16", "16+", "MA15+", "R16"]
+    verify(kidsMovieRating(rating), "kids rating accepted: " + rating)
+  end for
+  for each rating in ["R", "TV-MA", "NC-17", "18", "R18", "XXX", "Unrated", "", "8.5"]
+    verify(not kidsMovieRating(rating), "kids rating excluded: " + rating)
+  end for
   print "PASS Roku content policy"
 end sub
 sub verify(ok as boolean, label as string)

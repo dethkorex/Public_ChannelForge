@@ -54,7 +54,7 @@ from windows_distribution import clean_windows_update_cache, published_hash, rel
 
 APP_NAME = "Public_ChannelForge"
 APP_TITLE = "ChannelForge Studio"
-VERSION = "4.6.10"
+VERSION = "4.6.11"
 DISCOVERY_VERSION = VERSION.partition("-")[0]
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8787
@@ -2000,6 +2000,26 @@ def upload_local_media(handler: BaseHTTPRequestHandler, section: str, filename: 
 def media_rating_level(value) -> int:
     rating = re.sub(r"^(?:US|USA)[: -]+", "", str(value or "").strip().upper())
     return CHANNEL_RATING_LEVELS.get(rating, 0)
+
+
+def kids_movie_rating(value) -> bool:
+    """Known movie classifications suitable through age 16; unknowns stay hidden."""
+    rating = re.sub(r"^(?:US|USA|MPAA|GB|UK|AU|CA|NZ|DE|FR)[: -]+", "", str(value or "").strip().upper())
+    rating = re.sub(r"[\s_-]+", "", rating)
+    return rating in {"G", "PG", "PG13", "TVY", "TVY7", "TVY7FV", "TVG", "TVPG", "TV14", "U", "UC", "12A", "14A", "M", "M15+", "MA15+"} or bool(re.fullmatch(r"(?:FSK|R)?(?:[0-9]|1[0-6])\+?", rating))
+
+
+def anime_movie(item) -> bool:
+    explicit = {"anime", "アニメ", "japanese animation", "japanese anime"}
+    return any(str(value).strip().casefold() in explicit for field in ("genres", "tags", "program_tags")
+               for value in (item.get(field) or [])) or bool(re.search(r"\banime\b", str(item.get("library") or ""), re.I))
+
+
+def movie_genres(item) -> list[str]:
+    genres = list(dict.fromkeys(str(value).strip() for value in item.get("genres", []) if str(value).strip()))
+    if anime_movie(item) and not any(value.casefold() == "anime" for value in genres):
+        genres.append("Anime")
+    return genres
 
 
 def prohibited_adult_media(item) -> bool:
@@ -4719,7 +4739,12 @@ def vault_movies():
 
 def unique_vault_movies():
     seen_ids, seen_titles = set(), set()
-    for section, item in vault_movies():
+    records = list(vault_movies())
+    def release_key(item):
+        title = unicodedata.normalize("NFKC", str(item.get("title", ""))).casefold()
+        return (" ".join(re.findall(r"\w+", title)), str(item.get("year") or "").strip())
+    anime_releases = {release_key(item) for _, item in records if anime_movie(item)}
+    for section, item in records:
         item_id = vault_item_id(item)
         title = unicodedata.normalize("NFKC", str(item.get("title", ""))).casefold()
         key = (" ".join(re.findall(r"\w+", title)), str(item.get("year") or "").strip())
@@ -4728,6 +4753,8 @@ def unique_vault_movies():
         seen_ids.add(item_id)
         if key[0]:
             seen_titles.add(key)
+        if key in anime_releases and not anime_movie(item):
+            item = {**item, "genres": [*item.get("genres", []), "Anime"]}
         yield item_id, section, item
 
 
@@ -4763,7 +4790,7 @@ def public_movie(base: str, item_id: str, section: str, item: dict) -> dict:
     return {
         "id": item_id, "title": item.get("title", "Untitled"), "year": item.get("year", ""),
         "type": "movie", "summary": item.get("summary", ""),
-        "genres": list(item.get("genres", [])), "content_rating": item.get("content_rating", "") or "Unrated",
+        "genres": movie_genres(item), "content_rating": item.get("content_rating", "") or "Unrated",
         "library": item.get("library", ""),
         "poster_url": poster_url, "backdrop_url": backdrop_url, "stream_url": f"{base}/vault/{item_id}.m3u8",
         "thumbnail_url": poster_url.replace("&size=poster", "&size=mini"),
@@ -4787,12 +4814,15 @@ def search_public_vault(base: str, query: dict, offset: int, limit: int) -> dict
     first, last = bounds.get(value("decade"), (0, 10000))
     terms = value("q")[:240].casefold().split()
     genre, rating = value("genre").casefold(), value("rating")
+    kids_only = value("kids_only") == "1"
     order = value("sort", "title")
     genres, ratings, matches = set(), set(), []
     for record in unique_vault_movies():
         item = record[2]
-        item_genres = [str(name) for name in item.get("genres", []) if name]
+        item_genres = movie_genres(item)
         item_rating = str(item.get("content_rating") or "Unrated")
+        if kids_only and not kids_movie_rating(item_rating):
+            continue
         if offset == 0:
             genres.update(item_genres)
             ratings.add(item_rating)
@@ -4810,7 +4840,7 @@ def search_public_vault(base: str, query: dict, offset: int, limit: int) -> dict
     matches.sort(key=lambda match: match[0])
     end = offset + limit
     result = {"items": [public_movie(base, *record) for _, record in matches[offset:end]],
-              "total": len(matches), "next_offset": end if end < len(matches) else None}
+              "total": len(matches), "next_offset": end if end < len(matches) else None, "movie_filters_version": 1}
     if offset == 0:
         result.update(genres=sorted(genres, key=str.casefold), ratings=sorted(ratings, key=str.casefold))
     return result
@@ -5412,7 +5442,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif "limit" in query:
                     limit = max(1, min(100, int(query["limit"][0])))
                     offset = max(0, int(query.get("offset", ["0"])[0]))
-                    if "sort" in query:
+                    if "sort" in query or "kids_only" in query:
                         payload.update(search_public_vault(self.catalog_base(), query, offset, limit))
                     else:
                         items = vault_items(self.catalog_base(), offset=offset, limit=limit + 1)

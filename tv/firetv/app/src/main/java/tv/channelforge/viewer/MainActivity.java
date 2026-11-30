@@ -85,6 +85,7 @@ public class MainActivity extends Activity {
     private final List<Channel> channels = new ArrayList<>();
     private final List<VaultItem> vaultItems = new ArrayList<>();
     private String movieDecade = "all", movieSearch = "", movieGenre = "", movieRating = "";
+    private boolean movieKidsOnly = false;
     private JSONArray movieGenres = new JSONArray(), movieRatings = new JSONArray();
     private PlayerView video;
     private FrameLayout activityRoot;
@@ -2155,6 +2156,7 @@ public class MainActivity extends Activity {
         moviePageLoading = true;
         int movieLoad = ++movieRequest;
         final String decade = movieDecade, query = movieSearch, genre = movieGenre, rating = movieRating;
+        final boolean kidsOnly = movieKidsOnly;
         if (moreMovies != null) moreMovies.setText("LOADING MOVIES…");
         movieCatalogLoader.execute(() -> {
             try {
@@ -2164,11 +2166,26 @@ public class MainActivity extends Activity {
                             .appendQueryParameter("sort", "title").appendQueryParameter("q", query)
                             .appendQueryParameter("decade", decade).appendQueryParameter("genre", genre)
                             .appendQueryParameter("rating", rating)
+                            .appendQueryParameter("kids_only", kidsOnly ? "1" : "0")
                             .appendQueryParameter("limit", String.valueOf(MOVIE_PAGE_SIZE))
                             .appendQueryParameter("offset", String.valueOf(offset)).build().toString();
                     page = new JSONObject(get(address));
                 }
-                List<VaultItem> movies = creator.vault.isEmpty() ? Collections.emptyList() : parseVault(page);
+                List<VaultItem> matchingMovies = creator.vault.isEmpty() ? Collections.emptyList() : parseVault(page, kidsOnly);
+                int cursor = offset;
+                for (int skipped = 0; kidsOnly && matchingMovies.isEmpty() && !page.has("movie_filters_version") && skipped < 3; skipped++) {
+                    int next = page.optInt("next_offset", -1);
+                    if (next <= cursor) break;
+                    cursor = next;
+                    String address = Uri.parse(creator.vault).buildUpon().appendQueryParameter("sort", "title")
+                            .appendQueryParameter("q", query).appendQueryParameter("decade", decade)
+                            .appendQueryParameter("genre", genre).appendQueryParameter("rating", rating)
+                            .appendQueryParameter("kids_only", "1").appendQueryParameter("limit", String.valueOf(MOVIE_PAGE_SIZE))
+                            .appendQueryParameter("offset", String.valueOf(cursor)).build().toString();
+                    page = new JSONObject(get(address));
+                    matchingMovies = parseVault(page, true);
+                }
+                final List<VaultItem> movies = matchingMovies;
                 for (VaultItem movie : movies) movie.studioId = creator.id;
                 int followingOffset = page.optInt("next_offset", -1);
                 final JSONArray genres = page.optJSONArray("genres"), ratings = page.optJSONArray("ratings");
@@ -2262,12 +2279,17 @@ public class MainActivity extends Activity {
     }
 
     private List<VaultItem> parseVault(JSONObject value) throws JSONException {
+        return parseVault(value, false);
+    }
+
+    private List<VaultItem> parseVault(JSONObject value, boolean kidsOnly) throws JSONException {
         List<VaultItem> result = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         JSONArray items = value.getJSONArray("items");
         for (int i = 0; i < items.length(); i++) {
             JSONObject item = items.getJSONObject(i);
             if (!"movie".equals(item.optString("type")) || prohibitedAdultMedia(item)) continue;
+            if (kidsOnly && !MovieRatings.kidsOnly(item.optString("content_rating"))) continue;
             String cover = item.optString("poster_url");
             String thumbnail = item.optString("thumbnail_url");
             VaultItem movie = new VaultItem(item.optString("title", "Untitled"), item.optString("year"),
@@ -3037,17 +3059,27 @@ public class MainActivity extends Activity {
         moviePageLoading = false;
         moreMovies = null;
         nextMovieOffset = -1;
+        vaultItems.clear();
+        movieShelfLoaded = false;
         status.setText("Searching " + creator.name + "…");
         loadMoviePage(creator, 0);
+        renderMovies(creator);
     }
 
     private void addMovieFilters(Creator creator) {
         String[] decades = {"all", "60s", "70s", "80s", "90s", "2000s", "recent"};
         String[] labels = {"All decades", "60s", "70s", "80s", "90s", "2000s", "2010+"};
         LinearLayout strip = new LinearLayout(this);
+        TextView kids = navigationButton(movieKidsOnly ? "✓ Kids only · 16 & under" : "Kids only · 16 & under");
+        kids.setSelected(movieKidsOnly);
+        kids.setContentDescription("Kids only, known ratings through age 16, " + (movieKidsOnly ? "on" : "off") + ". Unrated movies hidden when on.");
+        if (movieKidsOnly) kids.setTextColor(color("#FFF088"));
+        kids.setOnClickListener(v -> { movieKidsOnly = !movieKidsOnly; reloadMovieFilters(creator); });
         TextView search = navigationButton(movieSearch.isEmpty() ? "Search movies" : movieSearch);
         search.setOnClickListener(v -> searchMovies(creator));
         if (phonePortrait) {
+            kids.setText(movieKidsOnly ? "✓ Kids only\n16 & under" : "Kids only\n16 & under");
+            kids.setTextSize(12);
             int selected = Math.max(0, java.util.Arrays.asList(decades).indexOf(movieDecade));
             addPhoneAction(strip, search);
             addPhoneAction(strip, labels[selected] + " ▾", () -> new AlertDialog.Builder(this)
@@ -3059,6 +3091,7 @@ public class MainActivity extends Activity {
             movieRail.addView(strip);
             addGap(movieRail, 8);
             LinearLayout metadata = new LinearLayout(this);
+            addPhoneAction(metadata, kids);
             addMovieChoices(metadata, creator, true);
             addMovieChoices(metadata, creator, false);
             if (metadata.getChildCount() > 0) {
@@ -3067,6 +3100,7 @@ public class MainActivity extends Activity {
             }
             return;
         }
+        strip.addView(kids);
         for (int i = 0; i < decades.length; i++) {
             String value = decades[i], label = i == 0 ? "ALL" : labels[i].toUpperCase(Locale.ROOT);
             TextView button = navigationButton(label);

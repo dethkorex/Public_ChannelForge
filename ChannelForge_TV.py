@@ -28,7 +28,7 @@ from linux_runtime import (
 from release_metadata import read_latest_release, version_tuple
 from windows_distribution import clean_windows_update_cache, published_hash, verified_download, verified_windows_setup, windows_setup_asset, windows_update_cache
 
-VERSION = "4.6.10"
+VERSION = "4.6.11"
 VERSION_LABEL = f"Alpha Version {VERSION.removesuffix('.0')}"
 DIRECTORY = "https://channelforge-vps.tailb58ce4.ts.net/directory/v1/catalog"
 DIRECTORY_FALLBACK = "https://raw.githubusercontent.com/dethkorex/Public_ChannelForge/main/directory/catalog.json"
@@ -788,6 +788,10 @@ function prohibitedAdultMedia(item){
     const explicit=['porn','pornography','pornographic','adult entertainment','hardcore pornography','hentai'];
     return ['genres','tags','program_tags'].some(key=>[].concat(item[key]||[]).some(value=>explicit.includes(String(value).trim().toLowerCase())));
 }
+function kidsMovieRating(value){
+    const rating=String(value||'').trim().toUpperCase().replace(/^(?:US|USA|MPAA|GB|UK|AU|CA|NZ|DE|FR)[: -]+/,'').replace(/[\s_-]+/g,'');
+    return ['G','PG','PG13','TVY','TVY7','TVY7FV','TVG','TVPG','TV14','U','UC','12A','14A','M','M15+','MA15+'].includes(rating)||/^(?:FSK|R)?(?:[0-9]|1[0-6])\+?$/.test(rating);
+}
 function studioGuideRows(creator,value){
     return value.channels.filter(channel=>channel.stream_url&&channel.online!==false&&
         !prohibitedAdultMedia(channel)&&!(channel.programs||[]).some(prohibitedAdultMedia)&&
@@ -889,7 +893,7 @@ async function scanChannels(){
 }
 async function load(){return scanChannels()}
 let vaultController, loadingVaultUrl='', selectedVaultUrl='', vaultSearchTimer, selectedTape=null, vaultLoadedAt=0;
-let vaultPaging, loadingMoreMovies=false, legacyVaultUrl='';
+let vaultPaging, loadingMoreMovies=false, legacyVaultUrl='',vaultKidsOnly=false;
 const movieIndex=new WeakMap();
 const movieOrders=new Map();
 function indexVault(items){
@@ -915,7 +919,7 @@ function filteredVault(){
     }
     return movieOrders.get(vaultSort).filter(item=>{
         const {search,genres,year,rating}=movieIndex.get(item);
-        return terms.every(term=>search.includes(term))&&(genre==='all'||genres.includes(genre))
+        return (!vaultKidsOnly||kidsMovieRating(rating))&&terms.every(term=>search.includes(term))&&(genre==='all'||genres.includes(genre))
             &&(vaultRating==='all'||rating===vaultRating)&&(!bounds||year>=bounds[0]&&year<bounds[1]);
     });
 }
@@ -925,6 +929,8 @@ function applyVaultFilters(focusFirst=false){
     $('#movie-count').textContent=count+(vaultPaging?.total==null&&Number.isInteger(vaultPaging?.next)?'+':'')
         +' movie'+(count===1?'':'s');
     document.querySelectorAll('[data-movie-filter]').forEach(button=>button.classList.toggle('active',button.dataset.movieFilter===vaultFilter));
+    $('#movie-kids').setAttribute('aria-pressed',String(vaultKidsOnly));
+    $('#movie-kids').classList.toggle('active',vaultKidsOnly);
     renderVaultPage(focusFirst);
 }
 function remoteMovieCatalog(creator){
@@ -936,7 +942,7 @@ function movieEndpoint(creator,offset){
     if(!remoteMovieCatalog(creator))return creator.vault_url;
     const url=new URL(creator.vault_url);
     for(const [key,value] of Object.entries({limit:24,offset,sort:vaultSort,q:vaultSearch.trim(),
-        decade:vaultFilter,genre:vaultGenre==='all'?'':vaultGenre,rating:vaultRating==='all'?'':vaultRating})){
+        decade:vaultFilter,genre:vaultGenre==='all'?'':vaultGenre,rating:vaultRating==='all'?'':vaultRating,kids_only:vaultKidsOnly?'1':'0'})){
         url.searchParams.set(key,value);
     }
     return url.href;
@@ -945,7 +951,7 @@ function movieRecords(creator,value){
     const seen=new Set();
     if(!Array.isArray(value.items))return [];
     return value.items.filter(item=>{
-        if(item?.type!=='movie'||prohibitedAdultMedia(item))return false;
+        if(item?.type!=='movie'||prohibitedAdultMedia(item)||(vaultKidsOnly&&!kidsMovieRating(item.content_rating)))return false;
         const key=movieKey(item);
         if(seen.has(key))return false;
         seen.add(key);return true;
@@ -961,7 +967,15 @@ function movieKey(movie){
 }
 async function fetchMoviePage(creator,offset,controller){
     const timeout=setTimeout(()=>controller.abort('Movie catalog timed out'),20000);
-    try{return await json(movieEndpoint(creator,offset),false,controller.signal)}
+    try{
+        let value;
+        for(let attempt=0;attempt<4;attempt++){
+            value=await json(movieEndpoint(creator,offset),false,controller.signal);
+            if(!vaultKidsOnly||value.movie_filters_version||movieRecords(creator,value).length||!Number.isInteger(value.next_offset)||value.next_offset<=offset)break;
+            offset=value.next_offset;
+        }
+        return value;
+    }
     finally{clearTimeout(timeout)}
 }
 function changeMovieFilters(focusFirst=false){
@@ -1042,7 +1056,7 @@ function renderVaultPage(focusFirst=false){
     box.scrollTop=0;
     vaultRenderCount=0;
     if(!vaultVisible.length){
-        const filtered=vaultSearch||vaultFilter!=='all'||vaultGenre!=='all'||vaultRating!=='all';
+        const filtered=vaultKidsOnly||vaultSearch||vaultFilter!=='all'||vaultGenre!=='all'||vaultRating!=='all';
         box.innerHTML='<span class="empty">'+(filtered?'No movies match these filters.':'No movies are available in this studio.')+'</span>';
         if(Number.isInteger(vaultPaging?.next)){
             const more=document.createElement('button');
@@ -1091,13 +1105,14 @@ async function studio(c, force=false, filterChanged=false, focusFirst=false){
         const value=await fetchMoviePage(c,0,controller);
         if(controller.signal.aborted)return;
         vaultItems=movieRecords(c,value);
-        if(Number.isInteger(value.total))vaultPaging={creator:c,total:value.total,next:value.next_offset};
+        if(Number.isInteger(value.total))vaultPaging={creator:c,total:vaultKidsOnly&&!value.movie_filters_version?null:value.total,next:value.next_offset};
         else{
             legacyVaultUrl=c.vault_url;
             if(Number.isInteger(value.next_offset))vaultPaging={creator:c,total:null,next:value.next_offset};
             indexVault(vaultItems);
         }
         selectedVaultUrl=c.vault_url;
+        indexVault(vaultItems);
         vaultLoadedAt=Date.now();
         const genre=$('#movie-genre'),rating=$('#movie-rating');
         genre.innerHTML='<option value="all">ALL GENRES</option>'+(value.genres||[...new Set(vaultItems.flatMap(item=>item.genres||[]).filter(Boolean))].sort()).map(value=>'<option value="'+esc(value)+'">'+esc(value).toUpperCase()+'</option>').join('');
@@ -1873,6 +1888,7 @@ $('#guide-later').onclick=()=>{guideWindowOffset+=1;renderLiveGuide()};
 $('#movie-search').oninput=event=>{vaultSearch=event.target.value;clearTimeout(vaultSearchTimer);vaultSearchTimer=setTimeout(changeMovieFilters,250)};
 $('#movie-genre').onchange=event=>{vaultGenre=event.target.value;changeMovieFilters(true)};
 $('#movie-rating').onchange=event=>{vaultRating=event.target.value;changeMovieFilters(true)};
+$('#movie-kids').onclick=()=>{vaultKidsOnly=!vaultKidsOnly;$('#movie-kids').setAttribute('aria-pressed',String(vaultKidsOnly));$('#movie-kids').classList.toggle('active',vaultKidsOnly);changeMovieFilters(false)};
 $('#movie-sort').onchange=event=>{vaultSort=event.target.value;changeMovieFilters(true)};
 document.querySelectorAll('[data-movie-filter]').forEach(button=>button.onclick=()=>{vaultFilter=button.dataset.movieFilter;changeMovieFilters(true)});
 $('#vault').addEventListener('scroll',event=>{
@@ -1963,7 +1979,7 @@ VAULT_CSS = r'''body,.wrap{max-width:100%;overflow-x:hidden}.categories{flex-wra
 TAPE_DETAIL_CSS = r'''.tape-label small{display:flex;align-items:center;justify-content:space-between;gap:10px}.tape-label small span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tape-label mark{flex:none;padding:2px 6px;border:1px solid #946734;border-radius:3px;background:#b65b23;color:#fff;font:10px Consolas,monospace}.tape:nth-child(4n+2) .tape-ridge{background:repeating-linear-gradient(90deg,#ff3aa9 0 2px,#7c164e 2px 4px)}.tape:nth-child(4n+3) .tape-ridge{background:repeating-linear-gradient(90deg,#a7ff28 0 2px,#4f7c13 2px 4px)}.tape:nth-child(4n) .tape-ridge{background:repeating-linear-gradient(90deg,#ffbd21 0 2px,#835a00 2px 4px)}'''
 TV_OVERHAUL_CSS = r'''header{height:76px;padding:0 2vw;gap:16px}.brand-lockup img{width:46px;height:46px}.brand-lockup h1{font-size:21px}.brand-lockup small{font-size:10px}.update{padding:9px 13px}.app-sidebar{top:76px;width:210px;padding:14px 11px}.wrap{margin-left:210px;padding:18px 2.4vw}.menu-collapsed .wrap{margin-left:68px}.menu-collapsed .app-sidebar{width:68px}.nav-group{display:block;margin:12px 10px 3px;color:#566583;font:10px Consolas,monospace;letter-spacing:2px}.app-sidebar nav>a{padding:9px 8px}.tuned-channel{position:absolute;left:11px;right:11px;bottom:54px;display:grid;gap:4px;padding:12px;border:1px solid #33436c;border-radius:11px;background:#0d1328}.tuned-channel small{color:#4feaff;font:10px Consolas,monospace}.tuned-channel b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tuned-channel span{overflow:hidden;color:#8493b3;font-size:11px;text-overflow:ellipsis;white-space:nowrap}.tuned-channel.active{border-color:#5cffb0;box-shadow:0 0 22px #24f3a522}.menu-collapsed .tuned-channel,.menu-collapsed .nav-group{display:none}.guide-preview{grid-template-columns:180px 1fr;min-height:135px}.guide-preview>img,.guide-preview>strong{width:160px;height:108px}.guide-preview b{font-size:23px}.guide-toolbar{gap:8px;padding:9px 11px}.guide-toolbar button{padding:9px 11px}.guide-window-controls{display:flex;gap:5px}.tv-guide{max-height:calc(100vh - 385px);overflow-y:auto;scroll-behavior:smooth;scroll-snap-type:y proximity;scrollbar-width:thin;scrollbar-color:#1eddfb #0c1023}.player-hud{position:fixed;z-index:12;left:20px;top:18px;display:grid;gap:2px;max-width:55vw;padding:10px 14px;border:1px solid #2be9ff;border-radius:9px;background:#070b20dd;box-shadow:0 10px 35px #000}.player-hud span{color:#62ffad;font:bold 11px Consolas,monospace}.player-hud small{color:#a7b4d1}.player-hud small.error{color:#ff627b}video.mini{inset:auto 2vw auto auto;top:92px;width:min(46vw,720px);height:auto;aspect-ratio:16/9;border:2px solid #25e8ff;border-radius:14px;box-shadow:0 22px 60px #000;z-index:6}.has-mini-player .wrap{padding-top:min(27vw,405px)}.has-mini-player .player-hud{left:auto;right:calc(2vw + 16px);top:105px;z-index:7}.has-mini-player .close{top:105px;right:3vw;z-index:8;transform:translateY(45px)}.program-dialog{width:min(620px,calc(100% - 30px));padding:0;border:1px solid #24e8ff;border-radius:16px;background:linear-gradient(145deg,#11163b,#080a1d);color:#fff;box-shadow:0 25px 90px #000}.program-dialog::backdrop{background:#02030cbb;backdrop-filter:blur(8px)}.program-dialog-body{padding:28px}.program-dialog h2{color:#fff52d;font-size:30px}.program-meta{color:#56eaff}.program-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:22px}.program-actions button,.favorite-card{padding:11px 14px;border:1px solid #24e8ff;border-radius:8px;background:#151a3d;color:#fff}.program-close{position:absolute;right:12px;top:10px;border:0;background:transparent;color:#fff;font-size:25px}.favorites-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}.favorites-list h3{grid-column:1/-1}.favorite-card{display:grid;gap:5px;text-align:left}.favorite-card small{color:#8fa0c0}.movie-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px}.movie-tools button{padding:7px 12px;border:1px solid #ff3eb8;border-radius:999px;background:#0f1330;color:#8ff}.movie-tools button.active{border-color:#fff52d;color:#fff52d}.movie-search{margin-left:auto;padding:9px 12px;border:1px solid #28eaff;border-radius:8px;background:#090d20;color:#fff}.vault-layout{grid-template-columns:minmax(500px,650px) minmax(440px,1fr);min-height:510px;justify-content:center}.vault{height:auto;min-height:500px;max-height:none;overflow:visible;padding:3px 0}.tape,.tape:nth-child(even){height:72px;max-width:650px;grid-template-columns:10px 76px minmax(0,1fr) 88px}.tape img{width:68px;height:58px}.tape-label{padding-right:46px}.tape::before,.tape::after{right:97px}.tape i{min-width:82px;padding:8px}.selection{top:94px;height:510px;min-height:510px;max-height:510px;grid-template-columns:minmax(165px,210px) 1fr}.vhs-box img{aspect-ratio:2/3;height:auto;max-height:360px;object-fit:cover}.vault-pager{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}.vault-pager button{padding:9px 13px;border:1px solid #28eaff;border-radius:7px;background:#131836;color:#fff}.vault-pager button:disabled{opacity:.35}@media(max-width:1100px){.vault-layout{grid-template-columns:minmax(0,700px);justify-content:center}.selection{position:relative;top:auto;height:auto;max-height:none}.has-mini-player .wrap{padding-top:50vw}}'''
 LIVE_ARTWORK_CSS = r'''.guide-preview{position:relative;isolation:isolate;overflow:hidden;grid-template-columns:minmax(250px,320px) 1fr;min-height:210px;padding:15px;background:linear-gradient(90deg,#101638 0 42%,#0a1028cc 72%,#0a102899),var(--guide-backdrop),linear-gradient(120deg,#111741,#090d24);background-position:center;background-size:cover}.guide-preview::after{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(90deg,#0b1134 0 24%,#0b1134dd 43%,#070b1f35 78%),radial-gradient(circle at 92% 30%,#ff35b52e,transparent 35%)}.guide-preview>img,.guide-preview>strong{position:relative;width:100%;height:180px;object-fit:cover;border-radius:12px;box-shadow:0 0 24px #ff3eb855}.guide-preview>span{position:relative}.guide-preview small mark{margin-left:8px;background:transparent;color:#ff35c8}.guide-preview b{font-size:clamp(24px,2.25vw,38px)}.guide-preview em{font-size:16px}.guide-preview i{width:min(800px,94%)}.tv-guide{max-height:calc(100vh - 470px)}.program-dialog{width:min(780px,calc(100% - 30px))}.program-dialog-layout{display:grid;grid-template-columns:minmax(180px,260px) 1fr;gap:24px;align-items:start}.program-poster{width:100%;max-height:330px;aspect-ratio:16/10;object-fit:cover;border:2px solid #ff3eb8;border-radius:12px;box-shadow:0 0 28px #ff3eb844}@media(max-width:760px){.guide-preview{grid-template-columns:1fr}.program-dialog-layout{grid-template-columns:1fr}.program-poster{max-height:240px}}'''
-FILTER_CSS = r'''.movie-tools{display:grid;grid-template-columns:auto minmax(240px,1fr) repeat(3,auto) auto;gap:9px;padding:11px;border:1px solid #243665;border-radius:13px;background:linear-gradient(135deg,#101630dd,#090b20dd);box-shadow:0 12px 30px #0005}.movie-decades{display:flex;gap:6px}.movie-search-wrap{display:flex;align-items:center;gap:8px;min-width:0;padding:0 12px;border:1px solid #28eaff;border-radius:8px;color:#58efff;background:#080d20}.movie-search{width:100%;min-width:0;margin:0;border:0;background:transparent}.movie-tools select{min-width:125px;padding:9px 28px 9px 10px;border:1px solid #ff3eb8;border-radius:8px;background:#10132c;color:#fff}.movie-tools #movie-count{align-self:center;white-space:nowrap;color:#65efcf;font:bold 12px Consolas,monospace}@media(max-width:1250px){.movie-tools{grid-template-columns:1fr 1fr repeat(2,auto)}.movie-decades{grid-column:1/-1}.movie-search-wrap{grid-column:1/3}}@media(max-width:760px){.movie-tools{display:flex}.movie-search-wrap{order:-1;width:100%}.movie-tools select{flex:1}.movie-decades{overflow-x:auto;width:100%}}'''
+FILTER_CSS = r'''.movie-tools{display:grid;grid-template-columns:auto minmax(240px,1fr) repeat(3,auto) auto;gap:9px;padding:11px;border:1px solid #243665;border-radius:13px;background:linear-gradient(135deg,#101630dd,#090b20dd);box-shadow:0 12px 30px #0005}.movie-decades{display:flex;gap:6px}.movie-search-wrap{display:flex;align-items:center;gap:8px;min-width:0;padding:0 12px;border:1px solid #28eaff;border-radius:8px;color:#58efff;background:#080d20}.movie-search{width:100%;min-width:0;margin:0;border:0;background:transparent}.movie-tools select{min-width:125px;padding:9px 28px 9px 10px;border:1px solid #ff3eb8;border-radius:8px;background:#10132c;color:#fff}.movie-tools #movie-count{align-self:center;white-space:nowrap;color:#65efcf;font:bold 12px Consolas,monospace}@media(max-width:1250px){.movie-tools{grid-template-columns:1fr 1fr repeat(2,auto)}.movie-decades{grid-column:1/-1}.movie-search-wrap{grid-column:1/3}}@media(max-width:760px){.movie-tools{display:flex}.movie-search-wrap{order:-1;width:100%}.movie-tools select{flex:1}.movie-decades{overflow-x:auto;width:100%}}.movie-decades{flex-wrap:wrap;min-width:0}#movie-kids{white-space:nowrap;flex:0 0 auto}@media(max-width:760px){.movie-decades{flex-wrap:nowrap}.movie-decades button{flex-shrink:0}}'''
 PLAYER_DOCK_CSS = r'''.live-stage{display:grid;grid-template-columns:minmax(300px,38%) minmax(0,1fr);gap:14px;align-items:stretch;margin:0 0 12px}.mini-player-slot{position:relative;isolation:isolate;min-height:210px;overflow:hidden;border:1px solid #20e8ff;border-radius:14px;background:#070b1c;box-shadow:0 18px 42px #0007}.mini-player-poster{position:absolute;inset:0;display:grid;place-content:center;gap:8px;background:radial-gradient(circle at 50% 35%,#ff39b744,transparent 42%),linear-gradient(145deg,#19164a,#080a1d);color:#55edff;text-align:center}.mini-player-poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(.92) brightness(.72)}.mini-player-poster::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#050717cc,transparent 60%)}.mini-player-poster strong,.mini-player-poster span{position:relative;z-index:1}.mini-player-poster strong{font-size:54px;color:#fff}.mini-player-poster span{font:bold 11px Consolas,monospace;letter-spacing:2px}.live-stage .live{min-width:0;padding:0}.live-stage .guide-preview{height:100%;min-height:210px;margin:0;grid-template-columns:1fr}.live-stage .guide-preview>img,.live-stage .guide-preview>strong{display:none}.mini-player-shell{display:contents}.mini-player-shell.guide-dock,.mini-player-shell video.mini{position:absolute!important;display:block;inset:0!important;width:100%!important;height:100%!important;aspect-ratio:16/9;object-fit:contain;border:0!important;border-radius:0!important;box-shadow:none!important}.mini-player-shell.guide-dock .player-hud{position:absolute;z-index:4;left:12px!important;right:12px!important;top:12px!important;bottom:auto!important;display:grid;width:auto;max-width:calc(100% - 24px);padding:9px 11px;pointer-events:none;transform:none}.mini-player-shell.guide-dock .player-hud-actions{display:none}.mini-player-shell.guide-dock .close{position:absolute;z-index:5;right:12px!important;top:auto!important;bottom:12px!important;transform:none!important;padding:8px 11px;background:#080b1ddd;backdrop-filter:blur(8px)}.mini-player-shell:not(.guide-dock) .player-hud{position:fixed;z-index:12;left:50%;right:auto;top:auto;bottom:32px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;width:min(1040px,calc(100vw - 80px));max-width:none;padding:18px 20px;border:1px solid #27eaff;border-radius:16px;background:linear-gradient(110deg,#080c22ed,#18103bed);box-shadow:0 22px 70px #000c,0 0 30px #18dfff1a;backdrop-filter:blur(18px);transform:translateX(-50%);transition:opacity .22s,transform .22s}.player-hud-copy{display:grid;gap:5px;min-width:0}.player-hud-copy span{color:#62ffad;font:bold 11px Consolas,monospace;letter-spacing:1.5px}.player-hud-copy b{color:#52eaff;font-size:14px}.player-hud-copy strong{overflow:hidden;color:#fff52d;font-size:clamp(19px,2vw,29px);text-overflow:ellipsis;white-space:nowrap}.player-hud-copy i{display:block;width:100%;height:5px;overflow:hidden;border-radius:5px;background:#3b425b}.player-hud-copy i u{display:block;height:100%;background:linear-gradient(90deg,#5cffae,#45ddff);text-decoration:none}.player-hud-copy small{color:#a9b6d2}.player-hud-copy em{color:#d2d8e8;font:normal 11px Consolas,monospace}.player-hud-actions{display:flex;align-items:center;gap:8px}.player-hud-actions button{min-width:76px;padding:12px 10px;border:1px solid #30e5ff;border-radius:10px;background:#111938;color:#fff;font-weight:900}.player-hud-actions button small{color:#8cefff;font-size:9px}.player-hud[hidden]{display:none!important}.player-controls-hidden .mini-player-shell:not(.guide-dock) .player-hud,.player-controls-hidden .mini-player-shell:not(.guide-dock) .close{opacity:0;pointer-events:none;transform:translate(-50%,18px)}.has-mini-player .wrap{padding-top:18px!important}@media(max-width:900px){.live-stage{grid-template-columns:1fr}.mini-player-slot{min-height:0;aspect-ratio:16/9}.mini-player-shell:not(.guide-dock) .player-hud{width:calc(100vw - 28px);grid-template-columns:1fr}.player-hud-actions{justify-content:center}}@media(prefers-reduced-motion:reduce){}'''
 SIDEBAR_HTML = r'''<aside id="viewer-navigation" class="app-sidebar"><nav aria-label="Main navigation"><a class="active" href="?screen=home" data-screen="home"><i aria-hidden="true">⌂</i><span class="menu-label">Home</span></a><a href="?screen=live" data-screen="live"><i aria-hidden="true">●</i><span class="menu-label">Live TV Guide</span></a><a href="?screen=cinema" data-screen="cinema"><i aria-hidden="true">▣</i><span class="menu-label">Rewind Cinema</span></a><a href="?screen=continue" data-screen="continue"><i aria-hidden="true">▶</i><span class="menu-label">Continue Watching</span></a><a href="?screen=favorites" data-screen="favorites"><i aria-hidden="true">★</i><span class="menu-label">Favorites</span></a><a href="?screen=updates" data-screen="updates"><i aria-hidden="true">↻</i><span class="menu-label">Updates</span></a></nav><section id="tuned-channel" class="tuned-channel"><small>NOW WATCHING</small><b>Nothing tuned</b><span>Choose a live channel or movie</span></section></aside>'''
 EXTRA_SCREENS = r'''
@@ -2392,7 +2408,7 @@ HTML = HTML.replace('<div class="section-heading" data-section-block="cinema" hi
 HTML = HTML.replace('<div class="section-heading" data-section-block="cinema" hidden><h2 class="pink">REWIND CINEMA</h2><small>BROWSE THE MOVIE SHELF</small></div>', CINEMA_STAGE_HTML, 1)
 HTML = HTML.replace('<nav class="categories">', '<nav class="categories" data-section-block="cinema" hidden>', 1)
 HTML = HTML.replace('<div class="vault-layout">', '<div class="vault-layout" data-section-block="cinema" hidden>', 1)
-HTML = HTML.replace('<nav class="categories" data-section-block="cinema" hidden><span>CONTINUE WATCHING</span><span>80S BLOCKBUSTERS</span><span>90S ESSENTIALS</span><span>CREATOR PICKS</span></nav>', '<nav class="movie-tools" data-section-block="cinema" hidden><div class="movie-decades"><button class="active" data-movie-filter="all">ALL</button><button data-movie-filter="60s">60S</button><button data-movie-filter="70s">70S</button><button data-movie-filter="80s">80S</button><button data-movie-filter="90s">90S</button><button data-movie-filter="2000s">2000S</button><button data-movie-filter="recent">2010+</button></div><label class="movie-search-wrap">⌕<input id="movie-search" class="movie-search" type="search" placeholder="Search title, genre, description…"></label><select id="movie-genre" aria-label="Filter by genre"><option value="all">ALL GENRES</option></select><select id="movie-rating" aria-label="Filter by rating"><option value="all">ALL RATINGS</option></select><select id="movie-sort" aria-label="Sort movies"><option value="title">A–Z</option><option value="newest">NEWEST</option><option value="oldest">OLDEST</option></select><span id="movie-count"></span></nav>', 1)
+HTML = HTML.replace('<nav class="categories" data-section-block="cinema" hidden><span>CONTINUE WATCHING</span><span>80S BLOCKBUSTERS</span><span>90S ESSENTIALS</span><span>CREATOR PICKS</span></nav>', '<nav class="movie-tools" data-section-block="cinema" hidden><div class="movie-decades"><button id="movie-kids" type="button" aria-pressed="false" title="Known ratings suitable through age 16. Unrated movies are hidden.">KIDS ONLY · 16 &amp; UNDER</button><button class="active" data-movie-filter="all">ALL</button><button data-movie-filter="60s">60S</button><button data-movie-filter="70s">70S</button><button data-movie-filter="80s">80S</button><button data-movie-filter="90s">90S</button><button data-movie-filter="2000s">2000S</button><button data-movie-filter="recent">2010+</button></div><label class="movie-search-wrap">⌕<input id="movie-search" class="movie-search" type="search" placeholder="Search title, genre, description…"></label><select id="movie-genre" aria-label="Filter by genre"><option value="all">ALL GENRES</option></select><select id="movie-rating" aria-label="Filter by rating"><option value="all">ALL RATINGS</option></select><select id="movie-sort" aria-label="Sort movies"><option value="title">A–Z</option><option value="newest">NEWEST</option><option value="oldest">OLDEST</option></select><span id="movie-count"></span></nav>', 1)
 HTML = HTML.replace('<div class="movie-decades">', '<select id="cinema-studio-select" aria-label="Movie studio" disabled hidden></select><div class="movie-decades">', 1)
 HTML = HTML.replace('<button id="update" class="update">', '<button id="desktop-fullscreen" type="button" aria-pressed="false" aria-label="Enter fullscreen (F11)" title="Enter fullscreen (F11)">⛶</button><button id="update" class="update">', 1)
 HTML = HTML.replace('</main><video id="player"', f'{EXTRA_SCREENS}</main><aside id="player-hud" class="player-hud" hidden></aside><aside id="player-bug" class="player-bug" hidden></aside><div id="player-buffer" class="player-buffer" role="status" aria-live="polite" hidden><span class="buffer-spinner" aria-hidden="true"></span><b></b><small></small></div><dialog id="program-dialog" class="program-dialog"><button class="program-close" onclick="this.closest(\'dialog\').close()">×</button><div id="program-dialog-body" class="program-dialog-body"></div></dialog><video id="player"', 1)

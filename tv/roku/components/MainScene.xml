@@ -130,9 +130,10 @@
         <ForgeButton id="movieDecade4" text="90S" translation="[693,360]" width="76" height="44" />
         <ForgeButton id="movieDecade5" text="00S" translation="[775,360]" width="76" height="44" />
         <ForgeButton id="movieDecade6" text="10+" translation="[857,360]" width="76" height="44" />
-        <ForgeButton id="movieSearch" text="Search movies" translation="[960,360]" width="290" height="44" />
-        <ForgeButton id="movieGenre" text="All genres" translation="[1264,360]" width="275" height="44" />
-        <ForgeButton id="movieRating" text="All ratings" translation="[1553,360]" width="310" height="44" />
+        <ForgeButton id="movieSearch" text="Search" translation="[945,360]" width="154" height="44" />
+        <ForgeButton id="movieGenre" text="All genres" translation="[1109,360]" width="205" height="44" />
+        <ForgeButton id="movieRating" text="All ratings" translation="[1324,360]" width="205" height="44" />
+        <ForgeButton id="movieKids" text="Kids only · 16 &amp; under" translation="[1539,360]" width="330" height="44" />
         <RowList id="cinemaStudios" translation="[365,300]" itemComponentName="StudioChip" numRows="1" itemSize="[1530,44]" rowItemSize="[[280,44]]" rowItemSpacing="[[12,0]]" showRowLabel="[false]" drawFocusFeedback="false" />
       </Group>
       <Group id="home">
