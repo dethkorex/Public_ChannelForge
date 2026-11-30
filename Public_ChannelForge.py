@@ -4129,6 +4129,19 @@ def preflight_upcoming_source(feed, item):
     threading.Thread(target=prepare, daemon=True, name="channel-next-source").start()
 
 
+def encoder_hls_options(on_demand, relay, constrained_live, continuous):
+    flags = "independent_segments+temp_file"
+    if on_demand:
+        return ["-hls_playlist_type", "event", "-hls_flags", flags]
+    # FFmpeg also deletes by playlist duration, even with a large delete
+    # threshold. Continuous feeds advertise a longer stitched window; let the
+    # Studio reaper retain its referenced files and apply the bounded disk policy.
+    if not continuous:
+        flags += "+delete_segments"
+    return ["-hls_list_size", "12" if relay else "5", "-hls_delete_threshold",
+            "45" if constrained_live else "90", "-hls_flags", flags]
+
+
 def launch_encoder(identity, channel, position, profile, relay, budget, *, software_retry=False, generation=None,
                    reuse_key=None):
     item = position["item"]
@@ -4162,9 +4175,7 @@ def launch_encoder(identity, channel, position, profile, relay, budget, *, softw
         input_timing += ["-readrate_initial_burst", "6"]
     output_timing = [] if on_demand else ["-t", f"{remaining:.3f}"]
     # Remote players need several extra segments to absorb relay jitter.
-    hls_options = (["-hls_playlist_type", "event", "-hls_flags", "independent_segments+temp_file"] if on_demand else
-                   ["-hls_list_size", "12" if relay else "5", "-hls_delete_threshold", "45" if constrained_live else "90",
-                    "-hls_flags", "independent_segments+temp_file+delete_segments"])
+    hls_options = encoder_hls_options(on_demand, relay, constrained_live, bool(position.get("_broadcast_feed")))
     audio_index, has_audio = (playback_audio_track(item, media_input, source_options) if source_options
                               else (0, True) if interstitial else playback_audio_track(item, media_input))
     duration = (position["stop"] - position["start"]).total_seconds()

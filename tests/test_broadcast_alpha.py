@@ -20,6 +20,24 @@ from tests.creator_fixture import app
 
 
 class BroadcastTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg required")
+    def test_continuous_live_window_retains_all_advertised_segments(self):
+        with tempfile.TemporaryDirectory() as root:
+            directory=Path(root)
+            options=app.encoder_hls_options(False,True,False,True)
+            subprocess.run([shutil.which("ffmpeg"),"-hide_banner","-loglevel","error","-f","lavfi","-i",
+                            "testsrc2=size=96x64:rate=10","-t","110","-an","-c:v","libx264","-preset","ultrafast",
+                            "-g","10","-threads","1","-f","hls","-hls_time","1",*options,
+                            "-hls_segment_filename",str(directory/'segment%06d.ts'),str(directory/'index.m3u8')],
+                           check=True,capture_output=True,timeout=20)
+            advertised={f'segment{n:06d}.ts'for n in range(80,110)}
+            self.assertTrue(all((directory/name).is_file()for name in advertised))
+            app.prune_live_segments(directory,time.time()+1,advertised)
+            self.assertTrue(all((directory/name).is_file()for name in advertised))
+            self.assertFalse((directory/'segment000001.ts').exists())
+        direct=app.encoder_hls_options(False,True,False,False)
+        self.assertIn('delete_segments',direct[-1])
+
     def test_large_saved_lineup_reaches_the_twelve_hour_guide_without_encoding(self):
         with tempfile.TemporaryDirectory() as root:
             directory = Path(root)

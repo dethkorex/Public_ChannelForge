@@ -4,7 +4,6 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Arrays;
-import java.util.Comparator;
 
 /** Only public artwork bytes: bounded, disposable, and independent of guide/playback caches. */
 final class ArtworkStore {
@@ -61,7 +60,7 @@ final class ArtworkStore {
         File[] files = directory.listFiles((dir, name) -> name.matches("[a-f0-9]{64}\\.img"));
         bytes = 0;
         if (files == null) return;
-        Arrays.sort(files, Comparator.comparingLong(File::lastModified).reversed());
+        Arrays.sort(files, (left,right) -> Long.compare(right.lastModified(),left.lastModified()));
         for (File target : files) {
             long length = target.length();
             if (target.lastModified() < System.currentTimeMillis() - MAX_AGE || bytes + length > MAX_BYTES) {
