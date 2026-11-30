@@ -54,7 +54,7 @@ from windows_distribution import clean_windows_update_cache, published_hash, rel
 
 APP_NAME = "Public_ChannelForge"
 APP_TITLE = "ChannelForge Studio"
-VERSION = "4.6.15"
+VERSION = "4.6.16"
 DISCOVERY_VERSION = VERSION.partition("-")[0]
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8787
@@ -853,29 +853,35 @@ def has_guide_programming(channel, moment=None):
 
 
 def update_channel_run(channel_id, action):
+    if action not in {"refresh", "shuffle", "reair"}:
+        raise ValueError("Unknown channel action.")
     with LOCK:
         values = channels()
         channel = next((row for row in values if row["id"] == channel_id), None)
         if not channel:
             raise ValueError("Channel not found.")
-        finished = run_finished(channel)
+        if not channel.get("items"):
+            raise ValueError("Add content before restarting this channel.")
         if action == "shuffle" and channel.get("playback_mode") == "custom":
             raise ValueError("Maximum customization uses the exact order saved in the channel builder.")
+        backup_state("restart channel" if action != "shuffle" else "reshuffle channel")
         if action == "shuffle":
             previous_order = scheduled_items(channel)
             for _ in range(16):
                 channel["shuffle_seed"] = secrets.token_hex(8)
                 if scheduled_items(channel) != previous_order:
                     break
-        if (action == "reair" and finished) or (action == "shuffle" and not finished):
-            now = datetime.now(timezone.utc)
-            channel["schedule_anchor"] = now.isoformat()
-            channel["repeat_on_air"] = True
-            channel["air_until"] = ""
-        if action == "shuffle" or (action == "reair" and finished):
-            atomic_json(CHANNELS_FILE, values)
+        now = datetime.now(timezone.utc)
+        channel.update(schedule_anchor=now.isoformat(), updated_at=now.isoformat(), repeat_on_air=True, air_until="")
+        atomic_json(CHANNELS_FILE, values)
+        # Preserve the logical broadcast and its HLS sequence. An idle channel
+        # has nothing to restart, so this action never creates an encoder.
+        for key, feed in LIVE_PLAYOUT.items():
+            if key[0] == channel_id and feed.active():
+                feed.restart(channel["schedule_anchor"])
         PLAYBACK_ERRORS.pop(channel_id, None)
         generate_exports(values)
+        PUBLISH_CHANGED.set()
         return channel
 
 
@@ -4161,6 +4167,8 @@ def launch_encoder(identity, channel, position, profile, relay, budget, *, softw
         with LOCK:
             if SHUTTING_DOWN.is_set() or (generation is not None and generation != ENCODER_GENERATION):
                 raise InterruptedError("The studio is shutting down.")
+            if live_feed:
+                live_feed.check_restart(position.get("_broadcast_generation", live_feed.restart_generation))
             if live_feed and not live_feed.active():
                 raise InterruptedError("The live viewer lease expired.")
             process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -4190,6 +4198,8 @@ def launch_encoder(identity, channel, position, profile, relay, budget, *, softw
         deadline = time.monotonic() + 25
         playlist = directory / "index.m3u8"
         while time.monotonic() < deadline:
+            if live_feed:
+                live_feed.check_restart(position.get("_broadcast_generation", live_feed.restart_generation))
             if live_feed and not live_feed.active():
                 raise InterruptedError("The live viewer lease expired.")
             result = process.poll()
@@ -4198,6 +4208,8 @@ def launch_encoder(identity, channel, position, profile, relay, budget, *, softw
                 with LOCK:
                     if SHUTTING_DOWN.is_set() or (generation is not None and generation != ENCODER_GENERATION):
                         raise InterruptedError("Studio playback was stopped during startup.")
+                    if live_feed:
+                        live_feed.check_restart(position.get("_broadcast_generation", live_feed.restart_generation))
                     previous = FFMPEG_SESSIONS.get(identity)
                     FFMPEG_SESSIONS[identity] = session
                     ENCODER_LAUNCHES.pop(identity, None)
@@ -4351,6 +4363,10 @@ def viewer_encoder_playlist(session, name):
     return b"".join(lines)
 
 
+class PlayoutRestart(Exception):
+    """An intentional clock reset, not a source/playback failure."""
+
+
 class LivePlayout:
     def __init__(self, open_program, run_anchor=None, channel_id=None, prepare_program=None):
         self.run_anchor = run_anchor
@@ -4385,6 +4401,32 @@ class LivePlayout:
         self.segment_seconds = 1
         self.broadcast_limits = BROADCAST_DEFAULT
         self.constrained = False
+        self.restart_generation = 0
+
+    def restart(self, anchor):
+        with self.condition:
+            self.run_anchor = anchor
+            self.restart_generation += 1
+            self.condition.notify_all()
+
+    def check_restart(self, generation):
+        if generation != self.restart_generation:
+            raise PlayoutRestart()
+
+    def retire_restarted_programs(self):
+        with LOCK:
+            retired = [session for session in FFMPEG_SESSIONS.values() if session.get("feed") is self]
+        for session in retired:
+            stop_encoder(session)
+        with self.condition:
+            # Bridge the handoff with a short old tail. Keep immutable segment
+            # files, the viewer token and increasing media sequence numbers.
+            while len(self.segments) > 3:
+                self.segments.popleft()
+            self.playlist_cache.clear()
+            self.next_boundary = self.prepared_boundary = self.resume_at = None
+            self.recovery_key = secrets.token_hex(6)
+            self.recovering = False
 
     def prepare_upcoming(self):
         boundary = self.next_boundary
@@ -4397,6 +4439,8 @@ class LivePlayout:
             try:
                 if self.active():
                     self.prepare_program(boundary)
+            except PlayoutRestart:
+                pass
             except (OSError, ValueError) as exc:
                 record_broadcast_event(self.channel_id, "preparation_deferred", broadcast_failure_reason(exc))
             finally:
@@ -4520,9 +4564,11 @@ class LivePlayout:
         retries = 0
         try:
             while self.active():
+                generation = self.restart_generation
                 program = None
                 try:
                     program = self.open_program(boundary)
+                    self.check_restart(generation)
                     if program is None:
                         with self.condition:
                             self.finished = True
@@ -4530,14 +4576,20 @@ class LivePlayout:
                         return
                     session, directory, process, boundary = program
                     self.next_boundary = boundary
-                    self.read_program(session, directory, process, epoch)
+                    self.read_program(session, directory, process, epoch, generation)
+                    self.check_restart(generation)
                     self.recovering = False
                     if self.source and self.active() and boundary.timestamp() - time.time() > 12:
                         quarantine_unplayable_source(self.source)
                         raise ValueError("Media ended substantially before its scheduled boundary.")
-                except EncoderCapacityError:
-                    raise
-                except (OSError, ValueError) as exc:
+                except (PlayoutRestart, OSError, ValueError) as exc:
+                    if isinstance(exc, PlayoutRestart) or generation != self.restart_generation:
+                        self.retire_restarted_programs()
+                        boundary, retries = None, 0
+                        epoch += 1
+                        continue
+                    if isinstance(exc, EncoderCapacityError):
+                        raise
                     if not self.channel_id or not self.active():
                         raise
                     self.recovering = True
@@ -4562,8 +4614,11 @@ class LivePlayout:
                 retries = 0
                 self.recovery_key = ""
                 # Bound the lookahead even when programs are very short.
-                while self.active() and time.time() < boundary.timestamp() - 4:
+                while self.active() and generation == self.restart_generation and time.time() < boundary.timestamp() - 4:
                     time.sleep(.15)
+                if generation != self.restart_generation:
+                    self.retire_restarted_programs()
+                    boundary, retries = None, 0
                 epoch += 1
         except Exception as exc:
             if self.channel_id:
@@ -4580,7 +4635,9 @@ class LivePlayout:
                 self.stopped = not self.finished
                 self.condition.notify_all()
 
-    def read_program(self, session, directory, process, epoch):
+    def read_program(self, session, directory, process, epoch, generation=None):
+        generation = self.restart_generation if generation is None else generation
+        self.check_restart(generation)
         master = read_encoder_playlist(directory / "index.m3u8").decode()
         adaptive = "#EXT-X-STREAM-INF" in master
         last = -1
@@ -4591,6 +4648,7 @@ class LivePlayout:
         fingerprints, snapshots, final_playlist = {}, {}, {}
         common = []
         while self.active():
+            self.check_restart(generation)
             self.prepare_upcoming()
             returncode = process.poll() if process is not None else 0
             changed = False
@@ -4617,6 +4675,7 @@ class LivePlayout:
                 common = sorted(set.intersection(*(set(items) for items in snapshots.values())))
             if common and common[-1] > last:
                 with self.condition:
+                    self.check_restart(generation)
                     for number in (value for value in common if value > last):
                         progressed_at = time.monotonic()
                         self.recovering = False
@@ -5407,6 +5466,7 @@ class Handler(BaseHTTPRequestHandler):
             limits = broadcast_settings(channel)
 
             def open_program(boundary, warm=False):
+                generation = feed.restart_generation
                 current = next((row for row in channels() if row["id"] == channel_id), None)
                 if not current:
                     raise ValueError("Channel offline.")
@@ -5415,6 +5475,7 @@ class Handler(BaseHTTPRequestHandler):
                 current = {**current, "broadcast_height": limits[0], "broadcast_kbps": limits[1]}
                 position = schedule_position(current, boundary)
                 position["_broadcast_feed"] = feed
+                position["_broadcast_generation"] = generation
                 position["recovery_key"] = feed.token
                 if not warm:
                     feed.source = position["item"]
@@ -5940,7 +6001,7 @@ class Handler(BaseHTTPRequestHandler):
                 channel = update_channel_run(channel_id, action)
                 if action == "reair":
                     queue_channel_publication(channel, None)
-                self.send_json(200, {"channel": channel})
+                self.send_json(200, {"channel": channel, "guide_revision": public_guide_revision(), "restarted": True})
             elif parsed.path == "/api/exports":
                 self.send_json(200, generate_exports())
             elif parsed.path == "/api/assets/generate":

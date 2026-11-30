@@ -22,7 +22,7 @@ const nextChannelNumber=()=>String(Math.max(0,...state.channels.map(channel=>Num
 if(window.Hls){Hls.DefaultConfig.manifestLoadingTimeOut=30000;Hls.DefaultConfig.fragLoadingTimeOut=30000}
 async function api(path,options={}){const response=await fetch(path,{headers:{"Content-Type":"application/json"},...options});const data=await response.json();if(!response.ok)throw new Error(data.error||`Request failed (${response.status})`);return data}
 function toast(message,error=false){const el=$("#toast");el.textContent=message;el.className=error?"show error":"show";setTimeout(()=>el.className="",3500)}
-function renderChannels(){const box=$("#channel-list");box.innerHTML=state.channels.length?state.channels.map(c=>{const logo=state.assets.find(a=>a.id===c.logo_asset_id),live=state.now_playing?.[c.id],finished=Date.parse(c.air_until)<=Date.now(),mode={custom:"Maximum customization",ordered:"In order",shuffle:"Shuffled",shuffle_in_order:"Shuffle shows · episodes in order",mixed_rotation:"Shows + movies in release order",franchise_rotation:"Franchise shuffle · finish each series",marathon:"Series marathon",franchise:"Smart franchise timeline"}[c.playback_mode||"ordered"];return `<article class="channel-card" draggable="true" data-channel-card="${c.id}" data-search="${escapeHtml(`${c.name} ${c.number}`.toLowerCase())}">${logo?`<img class="channel-logo-small" src="/user-assets/${encodeURIComponent(logo.filename)}" alt="">`:""}<span class="drag-handle">⋮⋮</span><span class="channel-number">CH ${escapeHtml(c.number)} · ${finished?"OFFLINE":"LIVE"}</span><h3>${escapeHtml(c.name)}</h3><p class="meta">${finished?"Lineup finished":live?`Now playing: ${escapeHtml(live.title)}`:`${c.items.length} titles in rotation`} · ${mode}</p><div class="actions">${finished?`<button class="primary" data-channel-action="reair" data-id="${c.id}">Put back on TV</button>`:`<button class="primary" data-watch="${c.id}" data-view="watch">Test in player</button>`}<button data-channel-action="refresh" data-id="${c.id}">Refresh guide</button>${c.playback_mode==="custom"?"":`<button data-channel-action="shuffle" data-id="${c.id}">Reshuffle lineup</button>`}<button data-edit="${c.id}">Edit</button><button class="danger" data-delete="${c.id}">Delete</button></div></article>`}).join(""):`<div class="empty">No channels yet. Add a local folder or connect Plex in Media Sources, then create your first channel.</div>`}
+function renderChannels(){const box=$("#channel-list");box.innerHTML=state.channels.length?state.channels.map(c=>{const logo=state.assets.find(a=>a.id===c.logo_asset_id),live=state.now_playing?.[c.id],finished=Date.parse(c.air_until)<=Date.now(),mode={custom:"Maximum customization",ordered:"In order",shuffle:"Shuffled",shuffle_in_order:"Shuffle shows · episodes in order",mixed_rotation:"Shows + movies in release order",franchise_rotation:"Franchise shuffle · finish each series",marathon:"Series marathon",franchise:"Smart franchise timeline"}[c.playback_mode||"ordered"];return `<article class="channel-card" draggable="true" data-channel-card="${c.id}" data-search="${escapeHtml(`${c.name} ${c.number}`.toLowerCase())}">${logo?`<img class="channel-logo-small" src="/user-assets/${encodeURIComponent(logo.filename)}" alt="">`:""}<span class="drag-handle">⋮⋮</span><span class="channel-number">CH ${escapeHtml(c.number)} · ${finished?"OFFLINE":"LIVE"}</span><h3>${escapeHtml(c.name)}</h3><p class="meta">${finished?"Lineup finished":live?`Now playing: ${escapeHtml(live.title)}`:`${c.items.length} titles in rotation`} · ${mode}</p><div class="actions"><button data-edit="${c.id}">Edit</button><button class="danger" data-delete="${c.id}">Delete</button><button class="primary" data-channel-action="refresh" data-id="${c.id}" title="Restart from the beginning of the saved preset and update the public TV guide">Restart channel</button></div></article>`}).join(""):`<div class="empty">No channels yet. Add a local folder or connect Plex in Media Sources, then create your first channel.</div>`}
 function builderIsOpen(){return $("#channel-builder").classList.contains("active")}
 function showView(view) {
   const building = view === "channel-builder";
@@ -1034,7 +1034,18 @@ async function openChannel(channel = null) {
   $("#channel-rating").value = channel ? (channel.channel_rating || "UNRATED") : "";
   $("#broadcast-height").value = String(channel?.broadcast_height ?? 720);
   $("#broadcast-kbps").value = String(channel?.broadcast_kbps ?? 2500);
-  $("#playback-mode").value = channel?.playback_mode || "ordered";
+  const preset = $("#playback-mode");
+  preset.querySelector("[data-legacy-preset]")?.remove();
+  if (channel?.playback_mode === "shuffle") {
+    const legacy = document.createElement("option");
+    legacy.value = "shuffle";
+    legacy.textContent = "Existing shuffled lineup";
+    legacy.hidden = true;
+    legacy.disabled = true;
+    legacy.dataset.legacyPreset = "true";
+    preset.append(legacy);
+  }
+  preset.value = channel?.playback_mode || "ordered";
   $("#franchise-order").value = channel?.franchise_order || "release";
   updatePresetDescription();
   const branding=channel?.branding || {enabled:!channel, seconds:18, style:"studio", ambience:channel?"silent":"soft-synth"};
@@ -1555,9 +1566,11 @@ $("#channel-list").addEventListener("click", async event => {
   if (!button) return;
   button.disabled = true;
   try {
-    await api(`/api/channels/${encodeURIComponent(button.dataset.id)}/${button.dataset.channelAction}`, {method:"POST", body:"{}"});
+    const result = await api(`/api/channels/${encodeURIComponent(button.dataset.id)}/${button.dataset.channelAction}`, {method:"POST", body:"{}"});
+    if (!result.restarted) throw new Error("Studio did not confirm the restart. Update Studio, then try Refresh guide again.");
+    guideOffsetHours = 0;
     await refresh();
-    toast({reair:"Channel is back on TV.",refresh:"Channel guide refreshed.",shuffle:"Lineup reshuffled."}[button.dataset.channelAction]);
+    toast({reair:"Channel is back on TV.",refresh:"Channel restarted from the beginning. TV guides will refresh automatically.",shuffle:"Lineup reshuffled."}[button.dataset.channelAction]);
   } catch (error) {
     button.disabled = false;
     toast(error.message, true);
