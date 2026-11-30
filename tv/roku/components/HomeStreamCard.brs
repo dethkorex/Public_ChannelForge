@@ -36,7 +36,7 @@ sub artChanged()
   item = m.top.itemContent
   if item = invalid then return
   if m.poster.loadStatus = "failed" and m.poster.uri <> item.hdPosterUrl
-    m.poster.loadDisplayMode = "scaleToFit"
+    m.poster.loadDisplayMode = "scaleToZoom"
     m.poster.uri = item.hdPosterUrl
   end if
 end sub

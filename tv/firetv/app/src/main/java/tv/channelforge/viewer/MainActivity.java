@@ -2127,8 +2127,7 @@ public class MainActivity extends Activity {
                 if (image != null) runOnUiThread(() -> {
                     if (poster.getParent() == card) {
                         placeholder.setVisibility(View.GONE);
-                        poster.setScaleType(image.getHeight() > image.getWidth()
-                                ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
+                        poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
                         poster.setImageBitmap(image);
                     }
                 });
