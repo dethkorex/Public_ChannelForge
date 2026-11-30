@@ -84,6 +84,75 @@ class FranchiseRotationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "same franchise group"):
             self.channel(items)
 
+    def test_parent_show_roots_keep_movie_subtitles_and_later_series_in_one_franchise(self):
+        for source in ("plex", "jellyfin", "local"):
+            with self.subTest(source=source):
+                items = self.show("Unlisted Cosmos", 2000, source=source) + self.show("Unlisted Cosmos Future", 2010, source=source)
+                items += [dict(id="late", title="Unlisted Cosmos Future the Movie", type="movie", release_date="2025-01-01", source=source),
+                          dict(id="early", title="The Last: Unlisted Cosmos Movie", type="movie", release_date="2005-01-01", source=source)]
+                channel = dict(playback_mode="franchise_rotation", id="universal", items=items)
+                labels = app.rotation_group_labels(items)
+                self.assertEqual(len(set(labels)), 1)
+                plan = app.scheduled_items(channel)
+                self.assertEqual((plan[0]["series"], plan[0]["episode"]), ("Unlisted Cosmos", 1))
+                self.assertEqual([x["id"] for x in plan if x["type"] == "movie"], ["early", "late"])
+                self.assertGreater(plan.index(items[-2]), max(i for i,x in enumerate(plan) if x.get("series") == "Unlisted Cosmos"))
+
+    def test_realistic_subtitle_variants_do_not_become_independent_movie_only_groups(self):
+        for parent, series, movies in (
+            ("Naruto", ["Naruto", "Naruto Shippūden", "Boruto: Naruto Next Generations"],
+             ["Naruto the Movie", "Naruto Shippuden the Movie", "The Last: Naruto the Movie", "Road to Ninja - Naruto the Movie"]),
+            ("Dragon Ball", ["Dragon Ball", "Dragon Ball Z Kai", "Dragon Ball Super", "Dragon Ball GT"],
+             ["DragonBall Z: The Saiyan Saga", "Dragon Ball Z: Broly", "Dragon Ball Super: Broly"]),
+            ("One Piece", ["One Piece"], ["One Piece Film: Z", "One Piece Film Red"]),
+            ("Inuyasha", ["InuYasha"], ["Inuyasha the Movie", "Inuyasha: A Later Film"]),
+        ):
+            with self.subTest(parent=parent):
+                items = [x for n,name in enumerate(series) for x in self.show(name, 2000+n)]
+                items += [dict(id=f"movie-{n}", title=name, type="movie") for n,name in enumerate(movies)]
+                self.assertEqual(len(set(app.rotation_group_labels(items))), 1)
+
+    def test_does_not_merge_distinct_two_word_franchises_on_short_shared_first_word(self):
+        items = self.show("Star Wars", 1977) + self.show("Star Trek", 1966)
+        labels = app.rotation_group_labels(items)
+        self.assertNotEqual(labels[0], labels[-1])
+
+    def test_new_movies_reuse_existing_group_spelling_without_changing_manual_groups(self):
+        items = self.show("Pokémon", 1997, "Pokémon")
+        items += [dict(id="later", title="Pokemon the Movie", type="movie", year="2025")]
+        self.assertEqual(set(app.rotation_group_labels(items)), {"Pokémon"})
+
+    def test_missing_air_dates_are_reported_and_a_future_movie_does_not_jump_before_episode_one(self):
+        episodes = self.show("Unlisted Cosmos", 2002)
+        episodes[1]["release_date"] = "2002-01-01"  # S1E1, with the later episode dates absent.
+        movies = [dict(id="future", title="Unlisted Cosmos Future Movie", type="movie", year="2025"),
+                  dict(id="undated", title="Unlisted Cosmos Unknown Movie", type="movie")]
+        channel = self.channel(movies + episodes)
+        plan = app.scheduled_items(channel)
+        self.assertEqual(plan[0]["id"], "Unlisted Cosmos-1")
+        self.assertEqual([x["id"] for x in plan[-2:]], ["future", "undated"])
+        warnings = app.franchise_placement_warnings(channel["items"])
+        self.assertTrue(any("2 episodes" in text and "no exact air date" in text for text in warnings))
+        self.assertTrue(any("1 movie" in text and "no release date" in text for text in warnings))
+
+    def test_refresh_suggestions_is_preview_only_and_does_not_overwrite_custom_groups_implicitly(self):
+        items = self.show("Unlisted Cosmos", 2000, "My custom continuity")
+        items += [dict(id="late", title="Unlisted Cosmos Future Movie", type="movie", year="2025", franchise_group="Old movie-only group")]
+        before = [dict(item) for item in items]
+        for refresh in (False, True):
+            handler = object.__new__(app.Handler)
+            handler.path = "/api/channels/lineup-preview"
+            handler.body = mock.Mock(return_value=dict(items=items,playback_mode="franchise_rotation",refresh_groups=refresh))
+            handler.send_json = mock.Mock()
+            with mock.patch.object(app, "channels", return_value=[]), mock.patch.object(app, "atomic_json") as write:
+                handler.do_POST()
+            status,response=handler.send_json.call_args.args
+            self.assertEqual(status,200,response)
+            groups={x["group"] for x in response["groups"]}
+            self.assertEqual(len(groups), 1 if refresh else 2)
+            self.assertEqual(items,before)
+            write.assert_not_called()
+
     def test_preview_positions_groups_and_saved_guide_agree_without_starting_encoders(self):
         sessions_before = dict(app.FFMPEG_SESSIONS)
         payload = dict(name="Test", number="2", items=self.show("Batman Beyond", 1999) + self.show("Batman", 1992),

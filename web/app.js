@@ -220,10 +220,10 @@ function renderLineup(choices, keepLimit = false) {
   $("#preview-lineup").disabled = choices.length === 0;
   list.scrollTop = position;
 }
-function fetchLineupPlan(items) {
+function fetchLineupPlan(items, overrides = {}) {
   return api("/api/channels/lineup-preview", {method:"POST", body:JSON.stringify({
     items, playback_mode:$("#playback-mode").value, lineup_seed:lineupSeed, franchise_order:$("#franchise-order").value, channel_id:$("#channel-id").value,
-    restore_preset:restorePresetOnSave, lineup_reordered:lineupReordered,
+    restore_preset:restorePresetOnSave, lineup_reordered:lineupReordered, ...overrides,
   })});
 }
 async function refreshLineup(choices = [...selectedLineup.values()]) {
@@ -235,6 +235,8 @@ async function refreshLineup(choices = [...selectedLineup.values()]) {
   const groupsReady = $("#playback-mode").value !== "franchise_rotation" || choices.every(choice => choice.items.every(item => String(item.franchise_group || "").trim()));
   const more = $("#lineup-more");
   if (more) more.disabled = automatic;
+  const warnings = $("#lineup-warnings");
+  if (warnings) { warnings.textContent = ""; warnings.hidden = true; }
   list.inert = next.disabled = automatic;
   if (!automatic) {
     status.textContent = "";
@@ -247,6 +249,7 @@ async function refreshLineup(choices = [...selectedLineup.values()]) {
   try {
     const preview = await fetchLineupPlan(indexed.map(entry => entry.item));
     if (request !== lineupOrderRequest || builderStep !== 2 || !builderIsOpen()) return;
+    if (warnings) { warnings.textContent = (preview.warnings || []).join(" "); warnings.hidden = !warnings.textContent; }
     const segments = [];
     for (const slot of preview.items) {
       const {choice, item} = indexed[slot.position];
@@ -1299,7 +1302,7 @@ const lineupList = $("#selected-media-list");
 $("#lineup-search").addEventListener("input", filterLineup);
 $("#lineup-more").onclick = () => { lineupDisplayLimit += 200; renderLineup(displayedLineup, true); };
 let franchiseGroupChoices = [], franchiseGroupRequest = 0;
-$("#review-franchise-groups").onclick = async () => {
+async function prepareFranchiseGroups(refresh = false) {
   const request = ++franchiseGroupRequest;
   const dialog = $("#franchise-groups-dialog"), rows = $("#franchise-groups-items"), status = $("#franchise-groups-status");
   const apply = $("#apply-franchise-groups");
@@ -1307,10 +1310,10 @@ $("#review-franchise-groups").onclick = async () => {
   $("#franchise-groups-search").value = "";
   status.textContent = "Preparing suggested groups…";
   apply.disabled = true;
-  dialog.showModal();
+  if (!dialog.open) dialog.showModal();
   franchiseGroupChoices = buildMediaChoices([...selectedLineup.values()].flatMap(choice => choice.items), "");
   try {
-    const preview = await fetchLineupPlan(franchiseGroupChoices.flatMap(choice => choice.items));
+    const preview = await fetchLineupPlan(franchiseGroupChoices.flatMap(choice => choice.items), refresh ? {refresh_groups:true, restore_preset:true} : {});
     if (request !== franchiseGroupRequest || !dialog.open) return;
     const groups = new Map(preview.groups.map(entry => [entry.position, entry.group]));
     let position = 0;
@@ -1320,12 +1323,14 @@ $("#review-franchise-groups").onclick = async () => {
       return `<label class="franchise-group-row"><span><b>${escapeHtml(choice.title)}</b><small>${escapeHtml([choice.type, choice.year].filter(Boolean).join(" · "))}</small></span><span>Franchise group<input data-franchise-choice="${index}" list="franchise-group-names" value="${escapeHtml(group)}" required maxlength="120" aria-label="Franchise group for ${escapeHtml(choice.title)}"></span></label>`;
     }).join("");
     $("#franchise-group-names").innerHTML = [...new Set([...groups.values()])].map(group => `<option value="${escapeHtml(group)}"></option>`).join("");
-    status.textContent = `${franchiseGroupChoices.length.toLocaleString()} selected titles. Confirm the groups before continuing.`;
+    status.textContent = `${franchiseGroupChoices.length.toLocaleString()} selected titles. ${refresh ? "Fresh suggestions are shown; your saved channel is unchanged. " : ""}Confirm that films and their parent TV series use the same group.`;
     apply.disabled = false;
   } catch (error) {
     if (request === franchiseGroupRequest && dialog.open) status.textContent = error.message;
   }
-};
+}
+$("#review-franchise-groups").onclick = () => prepareFranchiseGroups();
+$("#regroup-franchise-groups").onclick = () => prepareFranchiseGroups(true);
 $("#cancel-franchise-groups").onclick = () => $("#franchise-groups-dialog").close();
 $("#franchise-groups-dialog").addEventListener("close", () => ++franchiseGroupRequest);
 $("#franchise-groups-search").addEventListener("input", event => {
@@ -1374,7 +1379,7 @@ $("#preview-lineup").onclick = async () => {
     }
     rows.append(entries);
     const missing = preview.items.filter(item => !item.date).length;
-    status.textContent = `${preview.items.length.toLocaleString()} programmes${chronological && missing ? ` · ${missing.toLocaleString()} without a release date` : ""}`;
+    status.textContent = `${preview.items.length.toLocaleString()} programmes${chronological && missing ? ` · ${missing.toLocaleString()} without a release date` : ""}${preview.warnings?.length ? " · " + preview.warnings.join(" ") : ""}`;
   } catch (error) {
     if (request === lineupPreviewRequest) status.textContent = error.message;
   }

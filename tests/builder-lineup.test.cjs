@@ -67,6 +67,21 @@ test('franchise rotation requires reviewed groups before allowing the next build
   assert.equal(f.controls['#builder-next'].disabled,false);
 });
 
+test('regroup preview sends its override and missing-date warnings are visible to creators', async () => {
+  let payload;
+  const f=fixture(async (path,options)=>{
+    payload=JSON.parse(options.body);
+    return {items:[{position:0},{position:2},{position:1}],warnings:['Episode air dates are missing.']};
+  });
+  f.controls['#lineup-warnings']={};
+  await f.context.fetchLineupPlan([], {refresh_groups:true,restore_preset:true});
+  assert.equal(payload.refresh_groups,true);
+  assert.equal(payload.restore_preset,true);
+  await f.context.refreshLineup(f.choices);
+  assert.equal(f.controls['#lineup-warnings'].hidden,false);
+  assert.equal(f.controls['#lineup-warnings'].textContent,'Episode air dates are missing.');
+});
+
 test('large arranged lineups keep every item while rendering a bounded number of cards; search finds later items', () => {
   const controls={};
   for(const id of ['#selected-media-list','#lineup-search','#lineup-count','#lineup-more','#lineup-empty','#clear-media','#preview-lineup']) controls[id]={value:'',scrollTop:0};

@@ -337,7 +337,8 @@ main { margin-left: var(--studio-rail); }
 .lineup-toolbar label:first-child { flex-basis: 260px; }
 .lineup-toolbar input, .lineup-toolbar select, .lineup-toolbar button { padding: 7px 10px; }
 .lineup-toolbar output { align-self: center; color: #b0e9f4; white-space: nowrap; }
-.lineup-toolbar #preset-description { flex: 0 0 100%; margin: 0; font-size: 13px; }
+.lineup-toolbar :is(#preset-description, #lineup-warnings) { flex: 0 0 100%; margin: 0; font-size: 13px; }
+.lineup-toolbar #lineup-warnings { color: #ffe58e; }
 .selected-media-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));

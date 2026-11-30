@@ -289,6 +289,7 @@
         <button type="button" id="restore-preset" hidden>Restore preset order on save</button>
         <button type="button" id="clear-media">Clear selection</button>
         <p class="muted" id="preset-description"></p>
+        <p class="muted" id="lineup-warnings" role="status" hidden></p>
       </div>
       <div id="selected-media-list" class="selected-media-list" aria-label="Selected titles in lineup order"></div>
       <button id="lineup-more" type="button" hidden>Show more</button>
@@ -327,7 +328,8 @@
     <form id="franchise-groups-form">
       <h2 id="franchise-groups-title">Franchise groups</h2>
       <p>Titles with the same group name take turns as one franchise. Finish its earlier series before its later series. Different groups rotate between each other.</p>
-      <p class="muted">Groups are suggestions from title names. Check them: related titles with different names may need the same group, and similar names may be unrelated. Rename any group below.</p>
+      <button id="regroup-franchise-groups" type="button">Refresh suggestions</button>
+      <p class="muted">Refresh suggestions to propose parent-franchise groups again. Changes apply only after Use these groups and Save channel. Groups are suggestions from title names. Check them: related titles with different names may need the same group, and similar names may be unrelated. Rename any group below.</p>
       <label>Find a title or group<input id="franchise-groups-search" type="search" placeholder="Search selected titles"></label>
       <p id="franchise-groups-status" role="status"></p>
       <div id="franchise-groups-items" class="franchise-groups-items"></div>

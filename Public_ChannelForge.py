@@ -54,7 +54,7 @@ from windows_distribution import clean_windows_update_cache, published_hash, rel
 
 APP_NAME = "Public_ChannelForge"
 APP_TITLE = "ChannelForge Studio"
-VERSION = "4.6.13"
+VERSION = "4.6.14"
 DISCOVERY_VERSION = VERSION.partition("-")[0]
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8787
@@ -2480,39 +2480,79 @@ def rotation_block_key(item: dict) -> tuple:
 
 
 def rotation_group_labels(items: list[dict]) -> list[str]:
-    """Suggest groups from selected titles; explicit creator choices always win.
+    """Suggest parent-franchise roots; explicit creator choices always win.
 
-    Prefix matches are suggestions, never a claim to know every story universe.
-    Studio requires the creator to review them before saving this preset.
+    Match selected show roots inside movie titles, including subtitle prefixes,
+    compact spellings and diacritics. Suggestions still require creator review.
     """
     blocks = {}
     for item in items:
         blocks.setdefault(rotation_block_key(item), []).append(item)
-    tokens, titles, prefixes = {}, {}, {}
-    filler = {"the", "a", "an", "new", "of", "and", "adventures", "series", "season", "episode", "part", "chapter"}
+    tokens, titles, prefixes, bases = {}, {}, {}, set()
+    filler = {"the", "a", "an", "new", "of", "and", "adventures", "series", "season", "episode", "part", "chapter", "movie", "film", "animated"}
     for key, values in blocks.items():
         title = str(values[0].get("series") or values[0].get("title") or values[0].get("id") or "Untitled")
         titles[key] = title
-        words = tuple(word for word in re.findall(r"[^\W_]+", title.casefold()) if word not in filler)
+        text = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", title)
+        text = "".join(char for char in unicodedata.normalize("NFKD", text).casefold() if not unicodedata.combining(char))
+        words = tuple(word for word in re.findall(r"[^\W_]+", text) if word not in filler)
         tokens[key] = words
+        if key[0] == "show" and len("".join(words)) >= 4:
+            bases.add(words)
         for size in range(1, min(4, len(words)) + 1):
             prefix = words[:size]
-            if len(" ".join(prefix)) >= 4 and not prefix[0].isdigit():
+            if len("".join(prefix)) >= 4 and not prefix[0].isdigit():
                 prefixes.setdefault(prefix, set()).add(key)
+    nested_heads = {prefix[0] for prefix, members in prefixes.items() if len(prefix) > 1 and len(members) > 1}
+    roots = bases | {prefix for prefix, members in prefixes.items() if len(members) > 1
+                     and (len(prefix) > 1 or (prefix[0] not in nested_heads
+                          and (len(prefix[0]) >= 6 or not prefix[0].isascii())))}
+    # A selected parent series is stronger evidence than a nested movie title.
+    compact_roots = {}
+    for root in roots:
+        compact_roots.setdefault("".join(root), []).append(root)
+    def compact_label(value):
+        text = "".join(char for char in unicodedata.normalize("NFKD", value).casefold() if not unicodedata.combining(char))
+        return "".join(re.findall(r"[^\W_]+", text))
+    existing_labels = {}
+    for item in items:
+        label = str(item.get("franchise_group") or "").strip()
+        if label:
+            existing_labels.setdefault(compact_label(label), set()).add(label)
     labels = {}
     for key, values in blocks.items():
         explicit = list(dict.fromkeys(str(value.get("franchise_group") or "").strip() for value in values
                                      if str(value.get("franchise_group") or "").strip()))
-        if len({value.casefold() for value in explicit}) > 1:
+        if len({" ".join(value.casefold().split()) for value in explicit}) > 1:
             raise ValueError("All episodes of a TV series must use the same franchise group.")
         if explicit:
             labels[key] = explicit[0][:120]
             continue
-        common = [tokens[key][:size] for size in range(1, min(4, len(tokens[key])) + 1)
-                  if len(prefixes.get(tokens[key][:size], ())) > 1]
-        suggested = max(common, key=len) if common else ()
-        labels[key] = (" ".join(suggested).title() if suggested else titles[key])[:120]
+        words = tokens[key]
+        matches = set()
+        for start in range(len(words)):
+            for stop in range(start + 1, min(len(words), start + 8) + 1):
+                matches.update(compact_roots.get("".join(words[start:stop]), ()))
+        suggested = min(matches, key=lambda root: (len("".join(root)), len(root), root)) if matches else ()
+        proposed = (" ".join(suggested).title() if suggested else titles[key])[:120]
+        previous_labels = existing_labels.get(compact_label(proposed), set())
+        labels[key] = next(iter(previous_labels)) if len(previous_labels) == 1 else proposed
     return [labels[rotation_block_key(item)] for item in items]
+
+
+def franchise_placement_warnings(items: list[dict]) -> list[str]:
+    if not any(item.get("type") == "movie" for item in items):
+        return []
+    episodes = [item for item in items if item.get("series") or item.get("type") == "episode"]
+    missing = sum(not original_release_date(item.get("release_date")) for item in episodes)
+    warnings = []
+    if missing:
+        warnings.append(f"{missing:,} {'episode has' if missing == 1 else 'episodes have'} no exact air date. Movies stay in release order within their group, "
+                        "but may wait until the next dated boundary or the end of an earlier series. Use custom order for exact story placement.")
+    undated = sum(release_sort_date(item) == "9999-12-31" for item in items if item.get("type") == "movie")
+    if undated:
+        warnings.append(f"{undated:,} {'movie has' if undated == 1 else 'movies have'} no release date or year and {'is' if undated == 1 else 'are'} placed after dated movies in their group.")
+    return warnings
 
 
 def franchise_rotation_items(items: list[dict], seed: str) -> list[dict]:
@@ -5770,11 +5810,14 @@ class Handler(BaseHTTPRequestHandler):
             payload = self.body(CHANNEL_SAVE_BODY_BYTES) if parsed.path in {"/api/channels", "/api/channels/lineup-preview"} else self.body()
             if parsed.path == "/api/channels/lineup-preview":
                 previous = next((channel for channel in channels() if channel["id"] == payload.get("channel_id")), None)
+                if payload.get("refresh_groups") is True and payload.get("playback_mode") == "franchise_rotation":
+                    payload = {**payload, "items": [{**item, "franchise_group": ""} for item in payload.get("items", [])]}
                 draft = clean_channel({**payload, "name": "Lineup preview", "number": "1", "playback_mode": payload.get("playback_mode", "franchise")}, previous["id"] if previous else "")
                 if previous:
                     preserve_lineup_preset(draft, previous, payload)
                 positions = {id(item): index for index, item in enumerate(draft["items"])}
-                self.send_json(200, {"groups": [{"position": index, "group": item.get("franchise_group", "")} for index, item in enumerate(draft["items"])],
+                self.send_json(200, {"warnings": franchise_placement_warnings(draft["items"]) if draft["playback_mode"] == "franchise_rotation" else [],
+                    "groups": [{"position": index, "group": item.get("franchise_group", "")} for index, item in enumerate(draft["items"])],
                     "items": [{"title": item["title"], "type": item["type"], "group": item.get("franchise_group", ""),
                     "position": positions[id(item)],
                     "date": item.get("release_date") or item.get("release_year") or (item.get("year", "") if not item.get("series") else "")}
