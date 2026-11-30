@@ -1056,6 +1056,11 @@ public class MainActivity extends Activity {
             Creator creator = new Creator(row.optString("name", "Creator"), row.optString("description"),
                     playlist, row.optString("vault_url"), row.optString("status_url"), row.optBoolean("cinema_supported"));
             creator.id = row.optString("id", playlist);
+            JSONArray numbers = row.optJSONArray("channel_numbers");
+            if (numbers != null) for (int n = 0; n < numbers.length(); n++) {
+                JSONObject number = numbers.optJSONObject(n);
+                if (number != null) creator.channelNumbers.put(number.optString("id"), number.optString("number"));
+            }
             creator.playbackOrigin = row.optString("playback_origin");
             creator.state = row.optString("state", row.optBoolean("online", true) ? "broadcasting" : "offline");
             creator.lastHeartbeat = row.optLong("last_heartbeat");
@@ -1312,6 +1317,8 @@ public class MainActivity extends Activity {
             for (Channel channel : rows) {
                 channel.studio = creator.name;
                 channel.studioId = creator.id;
+                if (!channel.automaticNumber && creator.channelNumbers.containsKey(channel.id))
+                    channel.number = creator.channelNumbers.get(channel.id);
                 if (prior == null) continue;
                 for (Channel previous : prior) {
                     if ((!channel.id.isEmpty() && channel.id.equals(previous.id)) || channel.url.equals(previous.url)) {
@@ -1356,7 +1363,16 @@ public class MainActivity extends Activity {
         }
         Set<String> urls = new HashSet<>();
         for (Channel channel : unique.values()) if (urls.add(channel.url)) channels.add(channel);
+        Collections.sort(channels, (left, right) -> Double.compare(channelNumberValue(left.number), channelNumberValue(right.number)));
         channelIndex = Math.min(channelIndex, Math.max(0, channels.size() - 1));
+        if (tunedChannel != null) for (int index = 0; index < channels.size(); index++) {
+            Channel refreshed = channels.get(index);
+            if (refreshed.url.equals(tunedChannel.url)) {
+                channelIndex = index;
+                tunedChannel.number = refreshed.number;
+                break;
+            }
+        }
         String name = currentStudio == null ? "Worldwide" : currentStudio.name;
         if (activePage == Page.LIVE) {
             name = "All studios";
@@ -2248,7 +2264,8 @@ public class MainActivity extends Activity {
 
     private List<Channel> parseOnlineChannels(String payload, String guideUrl) throws JSONException {
         List<Channel> result = new ArrayList<>();
-        JSONArray entries = new JSONObject(payload).getJSONArray("channels");
+        JSONObject catalog = new JSONObject(payload);
+        JSONArray entries = catalog.getJSONArray("channels");
         for (int i = 0; i < entries.length(); i++) {
             JSONObject entry = entries.getJSONObject(i);
             if (prohibitedAdultMedia(entry)) continue;
@@ -2269,6 +2286,7 @@ public class MainActivity extends Activity {
                 channel.continuousUrl = studioMediaAddress(entry.optString("continuous_url"), guideUrl);
                 channel.airUntil = entry.optLong("air_until_epoch_ms", 0);
                 channel.number = entry.optString("number");
+                channel.automaticNumber = catalog.optBoolean("automatic_channel_numbers");
                 int rank = entry.optInt("channel_rating_rank", 0);
                 channel.ratingRank = rank >= 1 && rank <= 9 ? rank : 10;
                 if (channel.ratingRank < 10) channel.rating = entry.optString("channel_rating");
@@ -4741,6 +4759,10 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    private static double channelNumberValue(String value) {
+        try { return Double.parseDouble(value); } catch (NumberFormatException ignored) { return Double.MAX_VALUE; }
+    }
+
     private static class Creator {
         final String name, description, playlist, vault, channelStatus;
         final boolean cinemaSupported;
@@ -4748,6 +4770,7 @@ public class MainActivity extends Activity {
         String playbackOrigin = "";
         long lastHeartbeat;
         long updatedAt;
+        final Map<String,String> channelNumbers = new HashMap<>();
         Creator(String name, String description, String playlist, String vault, String channelStatus, boolean cinemaSupported) {
             this.name = name;
             this.description = description;
@@ -4764,6 +4787,7 @@ public class MainActivity extends Activity {
         String number = "", logo = "", guideUrl = "", studio = "", continuousUrl = "", fireTvUrl = "";
         String rating = "";
         int ratingRank = 10;
+        boolean automaticNumber;
         long airUntil;
         JSONArray programs;
         Channel(String name, String url) { this.name = name; this.url = url; }

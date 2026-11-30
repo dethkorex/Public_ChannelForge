@@ -80,7 +80,7 @@
     </section>
     <section id="channels" class="view">
       <div class="page-heading"><div><h2>Channels</h2><p>Manage lineups, tune a preview, or put a channel back on air.</p></div><div class="actions"><button data-view="exports">M3U &amp; XMLTV links</button><button id="new-channel" class="primary">Create channel</button></div></div>
-      <div class="channel-desk-toolbar panel"><label>Search channels<input id="channel-search" type="search" placeholder="Search name or number"></label><span class="muted">Drag channel cards to reorder. Changes save automatically.</span></div>
+      <div class="channel-desk-toolbar panel"><label>Search channels<input id="channel-search" type="search" placeholder="Search name or number"></label><span id="channel-order-status" class="muted" role="status" aria-live="polite">Drag a channel by its handle to move it. Numbers shift within your Studio’s public slots; TV viewers see the change after refresh.</span></div>
       <div id="channel-list" class="cards"></div>
     </section>
     <section id="assets" class="view">
@@ -241,7 +241,7 @@
     <div class="builder-heading"><span class="channel-number">Channel builder</span><h2 id="dialog-title" tabindex="-1">Create channel</h2><p id="builder-description">Build a custom channel from your Plex, Jellyfin, or local libraries.</p></div>
     <input id="channel-id" type="hidden">
     <section class="builder-step builder-settings" data-builder-step="0" aria-label="Channel setup">
-      <div class="form-grid"><label>Channel name<input id="channel-name" required maxlength="100" placeholder="Movie Night"></label><label>Channel number<input id="channel-number" required maxlength="12" placeholder="101" aria-describedby="channel-number-status" autocomplete="off"><small id="channel-number-status" role="status" aria-live="polite"></small></label><label>Broadcast quality<select id="broadcast-height" required aria-describedby="broadcast-help"><option value="720">720p</option><option value="480">480p</option><option value="270">270p</option></select></label>
+      <div class="form-grid"><label>Channel name<input id="channel-name" required maxlength="100" placeholder="Movie Night"></label><label>Channel number<input id="channel-number" type="hidden"><strong id="channel-number-display">Assigned automatically</strong><small id="channel-number-status" role="status" aria-live="polite">The next free public number is assigned when you save.</small></label><label>Broadcast quality<select id="broadcast-height" required aria-describedby="broadcast-help"><option value="720">720p</option><option value="480">480p</option><option value="270">270p</option></select></label>
         <label>Broadcast bitrate limit (kbps)<input id="broadcast-kbps" required type="number" min="250" max="2500" step="1" placeholder="2500" aria-describedby="broadcast-help"></label>
         <p class="muted wide" id="broadcast-help">Defaults to 720p at 2,500 kbps. Lower either setting to reduce upload. Changes apply when the broadcast restarts.</p>
         <label>Maximum content rating<select id="channel-rating" required aria-describedby="channel-rating-help">

@@ -22,7 +22,7 @@ const nextChannelNumber=()=>String(Math.max(0,...state.channels.map(channel=>Num
 if(window.Hls){Hls.DefaultConfig.manifestLoadingTimeOut=30000;Hls.DefaultConfig.fragLoadingTimeOut=30000}
 async function api(path,options={}){const response=await fetch(path,{headers:{"Content-Type":"application/json"},...options});const data=await response.json();if(!response.ok)throw new Error(data.error||`Request failed (${response.status})`);return data}
 function toast(message,error=false){const el=$("#toast");el.textContent=message;el.className=error?"show error":"show";setTimeout(()=>el.className="",3500)}
-function renderChannels(){const box=$("#channel-list");box.innerHTML=state.channels.length?state.channels.map(c=>{const logo=state.assets.find(a=>a.id===c.logo_asset_id),live=state.now_playing?.[c.id],finished=Date.parse(c.air_until)<=Date.now(),mode={custom:"Maximum customization",ordered:"In order",shuffle:"Retired preset · restart to update episode order",shuffle_in_order:"Shuffle shows · episodes in order",mixed_rotation:"Shows + movies in release order",franchise_rotation:"Franchise shuffle · finish each series",marathon:"Series marathon",franchise:"Smart franchise timeline"}[c.playback_mode||"ordered"];return `<article class="channel-card" draggable="true" data-channel-card="${c.id}" data-search="${escapeHtml(`${c.name} ${c.number}`.toLowerCase())}">${logo?`<img class="channel-logo-small" src="/user-assets/${encodeURIComponent(logo.filename)}" alt="">`:""}<span class="drag-handle">⋮⋮</span><span class="channel-number">CH ${escapeHtml(c.number)} · ${finished?"OFFLINE":"LIVE"}</span><h3>${escapeHtml(c.name)}</h3><p class="meta">${finished?"Lineup finished":live?`Now playing: ${escapeHtml(live.title)}`:`${c.items.length} titles in rotation`} · ${mode}</p><div class="actions"><button data-edit="${c.id}">Edit</button><button class="danger" data-delete="${c.id}">Delete</button><button class="primary" data-channel-action="refresh" data-id="${c.id}" title="Restart from the beginning of the saved preset and update the public TV guide">Restart channel</button></div></article>`}).join(""):`<div class="empty">No channels yet. Add a local folder or connect Plex in Media Sources, then create your first channel.</div>`}
+function renderChannels(){const box=$("#channel-list");box.innerHTML=state.channels.length?state.channels.map(c=>{const logo=state.assets.find(a=>a.id===c.logo_asset_id),live=state.now_playing?.[c.id],finished=Date.parse(c.air_until)<=Date.now(),mode={custom:"Maximum customization",ordered:"In order",shuffle:"Retired preset · restart to update episode order",shuffle_in_order:"Shuffle shows · episodes in order",mixed_rotation:"Shows + movies in release order",franchise_rotation:"Franchise shuffle · finish each series",marathon:"Series marathon",franchise:"Smart franchise timeline"}[c.playback_mode||"ordered"];return `<article class="channel-card" draggable="true" data-channel-card="${c.id}" data-search="${escapeHtml(`${c.name} ${c.number}`.toLowerCase())}">${logo?`<img draggable="false" class="channel-logo-small" src="/user-assets/${encodeURIComponent(logo.filename)}" alt="">`:""}<span class="drag-handle" tabindex="0" data-channel-move aria-label="Move ${escapeHtml(c.name)}" title="Drag to move, or focus and use Alt + Up/Down">⋮⋮</span><span class="channel-number">CH ${escapeHtml(c.number)} · ${finished?"OFFLINE":"LIVE"}</span><h3>${escapeHtml(c.name)}</h3><p class="meta">${finished?"Lineup finished":live?`Now playing: ${escapeHtml(live.title)}`:`${c.items.length} titles in rotation`} · ${mode}</p><div class="actions"><button data-edit="${c.id}">Edit</button><button class="danger" data-delete="${c.id}">Delete</button><button class="primary" data-channel-action="refresh" data-id="${c.id}" title="Restart from the beginning of the saved preset and update the public TV guide">Restart channel</button></div></article>`}).join(""):`<div class="empty">No channels yet. Add a local folder or connect Plex in Media Sources, then create your first channel.</div>`}
 function builderIsOpen(){return $("#channel-builder").classList.contains("active")}
 function showView(view) {
   const building = view === "channel-builder";
@@ -108,7 +108,7 @@ function renderStudioSummary(){
   const count=state.channels.length;
   $("#overview-channel-count").textContent=`${count} channel${count===1?"":"s"}`;
   $("#creator-overview-title").textContent=state.config.creator_profile?.name||"Your ChannelForge studio";
-  const checks=[{name:"Plex connection",ok:state.config.token_saved,detail:state.config.plex_profile?.server_name||"Not connected"},{name:"Standalone encoder",ok:state.playback_engine?.available!==false,detail:state.playback_engine?.source||"FFmpeg HLS engine"},{name:"Hosted guide",ok:true,detail:`${state.channels.length} channels published`},{name:"Branding library",ok:state.assets.length>0,detail:`${state.assets.length} assets available`}].map(check=>`<article class="${check.ok?"ok":""}"><span class="check-icon">${check.ok?"✓":"!"}</span><div><b>${check.name}</b><small>${escapeHtml(check.detail)}</small></div></article>`).join("");if($("#system-checks").innerHTML!==checks)$("#system-checks").innerHTML=checks;const now=state.channels.map(channel=>{const live=state.now_playing?.[channel.id],logo=state.assets.find(asset=>asset.id===channel.logo_asset_id);return `<article>${logo?`<img class="channel-logo-small" src="/user-assets/${encodeURIComponent(logo.filename)}" alt="">`:""}<span class="channel-number">CH ${escapeHtml(channel.number)}</span><h3>${escapeHtml(channel.name)}</h3><p>${escapeHtml(live?.title||"Ready to play")}</p><div class="actions"><button data-watch="${channel.id}" data-view="watch">Watch now</button><button data-edit="${channel.id}">Edit lineup</button></div></article>`}).join("")||'<div class="empty">Create a channel to begin your live lineup.</div>';if($("#overview-now-playing").innerHTML!==now)$("#overview-now-playing").innerHTML=now;const artwork=state.channels.map(channel=>{const logo=state.assets.find(asset=>asset.id===channel.logo_asset_id);return `<article class="guide-artwork-card">${logo?`<img src="/user-assets/${encodeURIComponent(logo.filename)}" alt="">`:'<span class="poster-placeholder">CF</span>'}<b>CH ${escapeHtml(channel.number)} · ${escapeHtml(channel.name)}</b><small>${logo?"Published in XMLTV":"Uses text identity — assign a logo in Channels"}</small></article>`}).join("");if($("#guide-artwork-grid").innerHTML!==artwork)$("#guide-artwork-grid").innerHTML=artwork}
+  const checks=[{name:"Plex connection",ok:state.config.token_saved,detail:state.config.plex_profile?.server_name||"Not connected"},{name:"Standalone encoder",ok:state.playback_engine?.available!==false,detail:state.playback_engine?.source||"FFmpeg HLS engine"},{name:"Hosted guide",ok:true,detail:`${state.channels.length} channels published`},{name:"Branding library",ok:state.assets.length>0,detail:`${state.assets.length} assets available`}].map(check=>`<article class="${check.ok?"ok":""}"><span class="check-icon">${check.ok?"✓":"!"}</span><div><b>${check.name}</b><small>${escapeHtml(check.detail)}</small></div></article>`).join("");if($("#system-checks").innerHTML!==checks)$("#system-checks").innerHTML=checks;const now=state.channels.map(channel=>{const live=state.now_playing?.[channel.id],logo=state.assets.find(asset=>asset.id===channel.logo_asset_id);return `<article>${logo?`<img draggable="false" class="channel-logo-small" src="/user-assets/${encodeURIComponent(logo.filename)}" alt="">`:""}<span class="channel-number">CH ${escapeHtml(channel.number)}</span><h3>${escapeHtml(channel.name)}</h3><p>${escapeHtml(live?.title||"Ready to play")}</p><div class="actions"><button data-watch="${channel.id}" data-view="watch">Watch now</button><button data-edit="${channel.id}">Edit lineup</button></div></article>`}).join("")||'<div class="empty">Create a channel to begin your live lineup.</div>';if($("#overview-now-playing").innerHTML!==now)$("#overview-now-playing").innerHTML=now;const artwork=state.channels.map(channel=>{const logo=state.assets.find(asset=>asset.id===channel.logo_asset_id);return `<article class="guide-artwork-card">${logo?`<img src="/user-assets/${encodeURIComponent(logo.filename)}" alt="">`:'<span class="poster-placeholder">CF</span>'}<b>CH ${escapeHtml(channel.number)} · ${escapeHtml(channel.name)}</b><small>${logo?"Published in XMLTV":"Uses text identity — assign a logo in Channels"}</small></article>`}).join("");if($("#guide-artwork-grid").innerHTML!==artwork)$("#guide-artwork-grid").innerHTML=artwork}
 function libraryOptions(items) {
   return '<option value="">Choose a library</option>' + items.map(item =>
     `<option value="${escapeHtml(item.key)}">${escapeHtml(item.title)} (${escapeHtml(({local: "local folder", jellyfin: "Jellyfin"})[item.source] || item.type)})</option>`
@@ -318,7 +318,7 @@ function setBuilderStep(step) {
   if (step === 4) {
     const choices = [...selectedLineup.values()];
     const videos = choices.reduce((count, choice) => count + choice.items.length, 0);
-    $("#builder-summary").innerHTML = `<b>CH ${escapeHtml($("#channel-number").value)} · ${escapeHtml($("#channel-name").value)}</b><p>${choices.length} selected · ${videos} playable videos</p><small>${escapeHtml($("#channel-rating").value || "Unrated")} · ${escapeHtml($("#playback-mode").selectedOptions[0]?.textContent || "")}</small>`;
+    $("#builder-summary").innerHTML = `<b>${$("#channel-number").value ? "CH " + escapeHtml($("#channel-number").value) : "Automatic channel number"} · ${escapeHtml($("#channel-name").value)}</b><p>${choices.length} selected · ${videos} playable videos</p><small>${escapeHtml($("#channel-rating").value || "Unrated")} · ${escapeHtml($("#playback-mode").selectedOptions[0]?.textContent || "")}</small>`;
   }
   if (step === 0) showRatingImpact();
   $("#dialog-title").focus({preventScroll:true});
@@ -963,7 +963,7 @@ function renderChannelBrandingPreview(){
     else image.removeAttribute("src");
   }
   $("#branding-preview-name").textContent=$("#channel-name").value.trim()||"Your channel";
-  $("#branding-preview-number").textContent="CH "+($("#channel-number").value.trim()||"1");
+  $("#branding-preview-number").textContent=$("#channel-number").value ? "CH "+$("#channel-number").value.trim() : "CH AUTO";
 }
 for(const control of ["#channel-background","#channel-logo","#channel-corner-bug","#channel-name","#channel-number"]){
   $(control).addEventListener("input",renderChannelBrandingPreview);
@@ -1029,7 +1029,9 @@ async function openChannel(channel = null) {
   $("#restore-preset").hidden = !channel;
   $("#channel-id").value = channel?.id || "";
   $("#channel-name").value = channel?.name || "";
-  $("#channel-number").value = channel?.number || nextChannelNumber();
+  $("#channel-number").value = channel?.number || "";
+  $("#channel-number-display").textContent = channel ? `CH ${channel.number} · automatic` : "Assigned automatically on save";
+  $("#channel-number-status").textContent = "Reordering channels updates their public number slots automatically.";
   $("#channel-rating").value = channel ? (channel.channel_rating || "UNRATED") : "";
   $("#broadcast-height").value = String(channel?.broadcast_height ?? 720);
   $("#broadcast-kbps").value = String(channel?.broadcast_kbps ?? 2500);
@@ -1080,7 +1082,6 @@ async function openChannel(channel = null) {
   renderChannelBrandingPreview();
   showView("channel-builder");
   setBuilderStep(0);
-  scheduleChannelNumberCheck();
   await loadBuilderLibraries(builderReturnView === "library" ? $("#workspace-library").value : "");
 }
 
@@ -1480,15 +1481,9 @@ lineupList.addEventListener("dragend", () => { draggingLineupRow = null; showLin
 $("#overview-create").onclick=$("#library-create-channel").onclick=()=>openChannel();
 $("#builder-next").onclick = async () => {
   if (builderStep === 0) {
-    $("#channel-number").setCustomValidity("");
-    for (const input of [$("#channel-name"), $("#channel-number"), $("#channel-rating"), $("#broadcast-height"), $("#broadcast-kbps")]) {
+    for (const input of [$("#channel-name"), $("#channel-rating"), $("#broadcast-height"), $("#broadcast-kbps")]) {
       if (!input.reportValidity()) return;
     }
-    const number = $("#channel-number").value.trim();
-    $("#builder-next").disabled = true;
-    const available = await checkChannelNumber();
-    $("#builder-next").disabled = false;
-    if (!$("#channel-builder.active") || builderStep !== 0 || number !== $("#channel-number").value.trim() || !available) return;
     const ceiling = CHANNEL_RATING_LEVELS.get($("#channel-rating").value);
     for (const [key, choice] of selectedLineup) {
       if (aboveRatingLimit(choice, ceiling)) selectedLineup.delete(key);
@@ -1568,10 +1563,135 @@ $("#channel-list").addEventListener("click", async event => {
     toast(error.message, true);
   }
 });
-$("#channel-list").addEventListener("dragstart",event=>{const card=event.target.closest("[data-channel-card]");if(!card)return;draggedChannel=card.dataset.channelCard;card.classList.add("dragging")});
-$("#channel-list").addEventListener("dragend",event=>{event.target.closest("[data-channel-card]")?.classList.remove("dragging")});
-$("#channel-list").addEventListener("dragover",event=>{if(event.target.closest("[data-channel-card]"))event.preventDefault()});
-$("#channel-list").addEventListener("drop",async event=>{event.preventDefault();const target=event.target.closest("[data-channel-card]");if(!target||!draggedChannel||target.dataset.channelCard===draggedChannel)return;const ids=state.channels.map(channel=>channel.id),from=ids.indexOf(draggedChannel),to=ids.indexOf(target.dataset.channelCard);ids.splice(to,0,ids.splice(from,1)[0]);try{const data=await api("/api/channels/order",{method:"POST",body:JSON.stringify({ids})});state.channels=data.channels;await refresh();toast("Channel order saved.")}catch(error){toast(error.message,true)}});
+let pendingChannelOrder = null, savingChannelOrder = false, channelOrderRevision = 0;
+function channelOrderStatus(message, failed=false) {
+  const status = $("#channel-order-status");
+  status.textContent = message;
+  status.className = failed ? "danger" : "muted";
+}
+async function persistChannelOrder() {
+  if (savingChannelOrder) return;
+  savingChannelOrder = true;
+  try {
+    while (pendingChannelOrder) {
+      const ids = pendingChannelOrder, revision = channelOrderRevision;
+      pendingChannelOrder = null;
+      try {
+        const data = await api("/api/channels/order", {method:"POST",body:JSON.stringify({ids})});
+        if (revision === channelOrderRevision) {
+          const focus = document.activeElement?.closest("[data-channel-card]")?.dataset.channelCard;
+          if (data.channels.length === state.channels.length && data.channels.every(row=>state.channels.some(c=>c.id===row.id))) {
+            state.channels = data.channels;
+            renderChannels();
+            if (focus) document.querySelector(`[data-channel-card="${CSS.escape(focus)}"] [data-channel-move]`)?.focus({preventScroll:true});
+          }
+          channelOrderStatus("Order and numbers saved. TV guides update on rescan or automatic refresh.");
+        }
+      } catch(error) {
+        if (!pendingChannelOrder) {
+          try { state.channels = (await api("/api/status")).channels; renderChannels(); } catch {}
+          channelOrderStatus("Order could not be saved. " + error.message, true);
+          toast(error.message, true);
+        }
+      }
+    }
+  } finally { savingChannelOrder = false; }
+}
+function moveStudioChannel(id, targetId, after=false) {
+  const ids = state.channels.map(c=>c.id), from = ids.indexOf(id);
+  if (from < 0 || id === targetId || !ids.includes(targetId)) return;
+  ids.splice(from, 1);
+  ids.splice(ids.indexOf(targetId)+(after?1:0), 0, id);
+  if (ids.every((value,index)=>value===state.channels[index].id)) return;
+  const rows = new Map(state.channels.map(c=>[c.id,c]));
+  const slots = state.channels.map(c=>c.number).sort((a,b)=>Number(a)-Number(b));
+  state.channels = ids.map((value,index)=>({...rows.get(value),number:slots[index]}));
+  renderChannels();
+  pendingChannelOrder = ids;
+  ++channelOrderRevision;
+  channelOrderStatus("Saving order and public numbers…");
+  persistChannelOrder();
+}
+function clearChannelDropTarget() {
+  document.querySelectorAll("#channel-list .drop-before,#channel-list .drop-after").forEach(card=>card.classList.remove("drop-before","drop-after"));
+}
+let channelPointerDrag = null;
+function updateChannelDropTarget(event) {
+  const target=document.elementFromPoint(event.clientX,event.clientY)?.closest("#channel-list [data-channel-card]");
+  if(!target||target.dataset.channelCard===draggedChannel){clearChannelDropTarget();return null;}
+  const rect=target.getBoundingClientRect(),columns=getComputedStyle($("#channel-list")).gridTemplateColumns.split(" ").length;
+  const after=columns>1?event.clientX>rect.left+rect.width/2:event.clientY>rect.top+rect.height/2;
+  clearChannelDropTarget();target.classList.add(after?"drop-after":"drop-before");
+  if(event.clientY<90)window.scrollBy(0,-18);
+  else if(event.clientY>innerHeight-65)window.scrollBy(0,18);
+  return {id:target.dataset.channelCard,after};
+}
+$("#channel-list").addEventListener("pointerdown",event=>{
+  const handle=event.target.closest("[data-channel-move]");
+  if(!handle||event.button!==0)return;
+  event.preventDefault();
+  handle.focus({preventScroll:true});
+  handle.setPointerCapture(event.pointerId);
+  channelPointerDrag={id:handle.closest("[data-channel-card]").dataset.channelCard,handle,pointer:event.pointerId,x:event.clientX,y:event.clientY,moving:false,target:null};
+});
+$("#channel-list").addEventListener("pointermove",event=>{
+  const drag=channelPointerDrag;
+  if(!drag||event.pointerId!==drag.pointer)return;
+  if(!drag.moving&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<6)return;
+  event.preventDefault();drag.moving=true;draggedChannel=drag.id;
+  drag.handle.closest("[data-channel-card]").classList.add("dragging");
+  drag.target=updateChannelDropTarget(event);
+});
+function finishChannelPointerDrag(event) {
+  const drag=channelPointerDrag;
+  if(!drag||event.pointerId!==drag.pointer)return;
+  if(drag.handle.hasPointerCapture(drag.pointer))drag.handle.releasePointerCapture(drag.pointer);
+  channelPointerDrag=null;draggedChannel="";
+  clearChannelDropTarget();
+  drag.handle.closest("[data-channel-card]")?.classList.remove("dragging");
+  if(event.type!=="pointercancel"&&drag.moving&&drag.target)moveStudioChannel(drag.id,drag.target.id,drag.target.after);
+}
+$("#channel-list").addEventListener("pointerup",finishChannelPointerDrag);
+$("#channel-list").addEventListener("pointercancel",finishChannelPointerDrag);
+$("#channel-list").addEventListener("dragstart",event=>{
+  const card=event.target.closest("[data-channel-card]");
+  if(!card)return;
+  draggedChannel=card.dataset.channelCard;
+  event.dataTransfer.effectAllowed="move";
+  event.dataTransfer.setData("text/plain",draggedChannel);
+  card.classList.add("dragging");
+});
+$("#channel-list").addEventListener("dragend",()=>{
+  draggedChannel="";
+  clearChannelDropTarget();
+  document.querySelectorAll("#channel-list .dragging").forEach(card=>card.classList.remove("dragging"));
+});
+$("#channel-list").addEventListener("dragover",event=>{
+  const target=event.target.closest("[data-channel-card]");
+  if(!target||!draggedChannel||target.dataset.channelCard===draggedChannel)return;
+  event.preventDefault();event.dataTransfer.dropEffect="move";
+  const rect=target.getBoundingClientRect(),columns=getComputedStyle($("#channel-list")).gridTemplateColumns.split(" ").length;
+  const after=columns>1?event.clientX>rect.left+rect.width/2:event.clientY>rect.top+rect.height/2;
+  clearChannelDropTarget();target.classList.add(after?"drop-after":"drop-before");
+  if(event.clientY<90)window.scrollBy(0,-18);
+  else if(event.clientY>innerHeight-65)window.scrollBy(0,18);
+});
+$("#channel-list").addEventListener("drop",event=>{
+  event.preventDefault();
+  const target=event.target.closest("[data-channel-card]");
+  if(target&&draggedChannel)moveStudioChannel(draggedChannel,target.dataset.channelCard,target.classList.contains("drop-after"));
+  draggedChannel="";clearChannelDropTarget();
+});
+$("#channel-list").addEventListener("keydown",event=>{
+  const handle=event.target.closest("[data-channel-move]");
+  if(!handle||!event.altKey||!["ArrowUp","ArrowDown"].includes(event.key))return;
+  event.preventDefault();
+  const id=handle.closest("[data-channel-card]").dataset.channelCard,index=state.channels.findIndex(c=>c.id===id);
+  const next=index+(event.key==="ArrowUp"?-1:1),target=state.channels[next];
+  if(!target)return;
+  moveStudioChannel(id,target.id,event.key==="ArrowDown");
+  document.querySelector(`[data-channel-card="${CSS.escape(id)}"] [data-channel-move]`)?.focus({preventScroll:true});
+});
 let checkingStatus = false;
 window.addEventListener("pywebviewready", () => {
   const hide = $("#hide-studio");
@@ -1615,37 +1735,3 @@ function pollGamepads(now){gamepadFrame=0;const pad=[...(navigator.getGamepads?.
 window.addEventListener("gamepadconnected", startGamepadPolling);
 document.addEventListener("visibilitychange", startGamepadPolling);
 startGamepadPolling();
-
-
-let channelNumberRequest = 0, channelNumberTimer;
-function scheduleChannelNumberCheck() {
-  clearTimeout(channelNumberTimer);
-  ++channelNumberRequest;
-  $("#channel-number").setCustomValidity("");
-  $("#channel-number-status").textContent = "Checking availability…";
-  channelNumberTimer = setTimeout(checkChannelNumber, 300);
-}
-async function checkChannelNumber() {
-  clearTimeout(channelNumberTimer);
-  const request = ++channelNumberRequest;
-  const input = $("#channel-number"), number = input.value.trim();
-  const status = $("#channel-number-status");
-  input.setCustomValidity("");
-  if (!number) { status.textContent = "Choose a channel number."; return false; }
-  status.textContent = "Checking availability…";
-  try {
-    const result = await api(`/api/channel-number?number=${encodeURIComponent(number)}&id=${encodeURIComponent($("#channel-id").value)}`);
-    if (request !== channelNumberRequest || number !== input.value.trim()) return false;
-    status.textContent = result.available ? "This channel number is available." : result.message || "This number is already taken. Choose another.";
-    status.className = result.available ? "success" : "danger";
-    input.setCustomValidity(result.available ? "" : status.textContent);
-    return result.available;
-  } catch {
-    if (request === channelNumberRequest) {
-      status.className = "danger";
-      status.textContent = "Could not verify the public number. Check your connection and try again.";
-    }
-    return false;
-  }
-}
-$("#channel-number").addEventListener("input", scheduleChannelNumberCheck);

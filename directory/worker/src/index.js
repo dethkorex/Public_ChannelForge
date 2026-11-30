@@ -37,6 +37,16 @@ function channelNumberList(entries) {
   });
 }
 
+function automaticChannelList(entries) {
+  if(!Array.isArray(entries)||entries.length>1024)throw new Error('Invalid automatic channel list.');
+  const seen=new Set();
+  return entries.map(entry=>{
+    const id=entry?.id;
+    if(typeof id!=='string'||!/^[a-z0-9_-]{1,80}$/i.test(id)||seen.has(id))throw new Error('Invalid automatic channel identity.');
+    seen.add(id);return {id};
+  });
+}
+
 function isSupportedCreator(version) {
   const parts = text(version).match(/^v?(\d+)\.(\d+)\.(\d+)$/)?.slice(1).map(Number);
   // Some existing public origins omit the version header. Their guide and
@@ -308,7 +318,7 @@ async function register(request, env) {
   const result = await index.put(creator, now, reachable, true, null, numbers);
   if (result.startsWith("number:")) return numberConflict(result.slice(7));
   if (result === "conflict") return json({error:"Creator name is already registered."}, 409);
-  return json({creator:publicCreator(creator), api_key:apiKey, heartbeat_supported:true}, 201);
+  return json({creator:publicCreator(await index.get('creator:'+id)), api_key:apiKey, heartbeat_supported:true}, 201);
 }
 
 async function ownedRegistration(request, env, id) {
@@ -409,13 +419,14 @@ function numberConflict(number) {
 async function manageChannelNumbers(request, env, id) {
   if (!await ownedRegistration(request, env, id)) return json({error:"Invalid creator key."}, 403);
   const data = await readBody(request);
-  let entries = channelNumberList(data.channels);
-  if (data.mode !== "reserve" && data.mode !== "sync") throw new Error("Invalid channel number operation.");
+  let entries = data.mode==='automatic'?automaticChannelList(data.channels):channelNumberList(data.channels);
+  if (!["reserve","sync","automatic"].includes(data.mode)) throw new Error("Invalid channel number operation.");
   const restrictions=(await indexFor(env).moderationActive(epoch())).filter(r=>r.creator===id);
   if(restrictions.some(r=>!r.channel))return json({error:'This Studio is restricted.'},403);
   const blocked=new Set(restrictions.map(r=>r.channel));
   if(data.mode==='reserve'&&entries.some(c=>blocked.has(c.id)))return json({error:'This channel is restricted. Open the Studio dashboard for the reason.'},403);
   entries=entries.filter(c=>!blocked.has(c.id));
+  if(data.mode==='automatic')return json({ok:true,blocked_channel_ids:[...blocked],channels:await indexFor(env).allocateChannelNumbers('creator:'+id,entries,data.reorder===true)});
   const status = await indexFor(env).channelNumbers("creator:" + id, entries, data.mode);
   if (status === "missing") return json({error:"Studio sharing was removed."}, 404);
   if (status.startsWith("number:")) return numberConflict(status.slice(7));
@@ -439,7 +450,7 @@ async function saveProfile(env, index, {profile:creator,generation}, profile, re
   if (profile.slug !== creator.slug && await env.CREATORS.get("slug:" + creator.slug) === creator.id) {
     await env.CREATORS.delete("slug:" + creator.slug);
   }
-  return json({creator:publicCreator(saved), heartbeat_supported:true, ...(registrationKey ? {api_key:registrationKey} : {})});
+  return json({creator:publicCreator(await index.get('creator:'+creator.id)), heartbeat_supported:true, ...(registrationKey ? {api_key:registrationKey} : {})});
 }
 
 function catalogEntry(row, profile, now, grace) {
@@ -602,6 +613,16 @@ export default {
       if (env.ROLLBACK_SNAPSHOT && ["POST","PUT","DELETE"].includes(method) && !pathname.endsWith("/heartbeat"))
         return json({error:"Directory registration is temporarily frozen for maintenance."},503);
       if (method === "POST" && pathname === "/v1/creators") return await register(request, env);
+      if(method==='POST'&&pathname==='/v1/channel-numbers/allocate'){
+        const secret=bearer(request);
+        if(!/^[a-f0-9]{64}$/.test(secret))return json({error:'A retained Studio registration key is required.'},403);
+        const id=(await hash('creator-id:'+secret)).slice(0,32), index=indexFor(env);
+        const restrictions=(await index.moderationActive(epoch())).filter(r=>r.creator===id);
+        if(restrictions.some(r=>!r.channel))return json({error:'This Studio is restricted.'},403);
+        const body=await readBody(request),entries=automaticChannelList(body.channels);
+        const blocked=new Set(restrictions.map(r=>r.channel));
+        return json({ok:true,blocked_channel_ids:[...blocked],channels:await index.allocateChannelNumbers('creator:'+id,entries.filter(c=>!blocked.has(c.id)),false,true)});
+      }
       if (method === "POST" && pathname === "/v1/creators/relay") return await enrollRelay(request, env);
       if (method === "GET" && pathname === "/v1/channel-number") {
         const number = channelNumberKey(new URL(request.url).searchParams.get("number"));

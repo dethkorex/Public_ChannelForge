@@ -36,7 +36,7 @@ const server=createServer({maxHeaderSize:16384},async(req,res)=>{
   try{
     const url=new URL(req.url,'http://localhost');
     if(url.pathname==='/health'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify({ok:true,service:'ChannelForge VPS directory',storage_pressure:runtime.underPressure()}));return}
-    if(runtime.underPressure()&&req.method==='POST'&&['/v1/creators','/v1/diagnostics/exit'].includes(url.pathname)){
+    if(runtime.underPressure()&&req.method==='POST'&&['/v1/creators','/v1/diagnostics/exit','/v1/channel-numbers/allocate'].includes(url.pathname)){
       res.writeHead(503,{'Content-Type':'application/json','Retry-After':'60'});res.end(JSON.stringify({error:'Directory storage protection is active. Existing registrations are retained.'}));return
     }
     const chunks=[];let size=0;

@@ -54,7 +54,7 @@ from windows_distribution import clean_windows_update_cache, published_hash, rel
 
 APP_NAME = "Public_ChannelForge"
 APP_TITLE = "ChannelForge Studio"
-VERSION = "4.6.17"
+VERSION = "4.6.18"
 DISCOVERY_VERSION = VERSION.partition("-")[0]
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8787
@@ -588,11 +588,65 @@ def public_channel_numbers(values: list[dict]) -> list[dict]:
     return [{"id": channel["id"], "number": channel["number"]} for channel in values]
 
 
+def automatic_channel_assignments(values, settings, *, reorder=False):
+    if not values:
+        return {}
+    if settings.get("directory_url") == DEFAULT_DIRECTORY_URL and settings.get("auto_publish_channels"):
+        registered = bool(settings.get("creator_id") and settings.get("creator_key"))
+        path = f'/v1/creators/{settings["creator_id"]}/channel-numbers' if registered else '/v1/channel-numbers/allocate'
+        secret = settings["creator_key"] if registered else registration_key(settings["directory_url"])
+        result = directory_request("POST", path, {"mode":"automatic", "reorder":reorder,
+            "channels":[{"id":row["id"]} for row in values]}, secret, timeout=8)
+        rows = result.get("channels", [])
+        mapping = {row["id"]:row["number"] for row in rows if isinstance(row,dict) and isinstance(row.get("number"),str)
+                   and re.fullmatch(r"[1-9][0-9]{0,6}",row["number"])}
+        blocked = set(result.get("blocked_channel_ids", []))
+        if set(mapping) != {row["id"] for row in values} - blocked or len(set(mapping.values())) != len(mapping):
+            raise ValueError("The directory did not confirm the automatic channel numbers. Retry when connected.")
+        return mapping
+    # Private Studios remain usable offline. Publication assigns global slots.
+    used, mapping, next_number = set(), {}, 1
+    for row in values:
+        number = str(row.get("number", ""))
+        if re.fullmatch(r"[1-9][0-9]{0,2}",number) and number not in used:
+            used.add(number);mapping[row["id"]]=number
+    for row in values:
+        if row["id"] not in mapping:
+            while str(next_number) in used:next_number+=1
+            mapping[row["id"]]=str(next_number);used.add(str(next_number))
+    if reorder:
+        slots=sorted(mapping.values(),key=int)
+        mapping={row["id"]:number for row,number in zip(values,slots)}
+    return mapping
+
+
+def apply_channel_assignments(values, mapping):
+    now = datetime.now(timezone.utc).isoformat()
+    for row in values:
+        if row["id"] in mapping and row.get("number") != mapping[row["id"]]:
+            row.update(number=mapping[row["id"]],updated_at=now)
+
+
+def reconcile_automatic_channel_numbers(settings):
+    values = channels()
+    mapping = automatic_channel_assignments(values,settings)
+    with LOCK:
+        current = channels()
+        if any(row["id"] in mapping and row.get("number") != mapping[row["id"]] for row in current):
+            backup_state("apply automatic channel numbers")
+            apply_channel_assignments(current,mapping)
+            atomic_json(CHANNELS_FILE,current)
+            generate_exports(current)
+            PUBLISH_CHANGED.set()
+    return mapping
+
+
 def sync_public_channel_numbers(settings: dict) -> None:
     global SYNCED_CHANNEL_NUMBERS
     if (settings.get("directory_url") != DEFAULT_DIRECTORY_URL or not settings.get("auto_publish_channels")
             or not settings.get("creator_id") or not settings.get("creator_key")):
         return
+    reconcile_automatic_channel_numbers(settings)
     numbers = public_channel_numbers(channels())
     signature = (settings["creator_id"], tuple(sorted((row["id"], row["number"]) for row in numbers)))
     if signature != SYNCED_CHANNEL_NUMBERS:
@@ -604,6 +658,8 @@ def sync_public_channel_numbers(settings: dict) -> None:
 def publish_creator(payload: dict, *, origin: str | None = None, community_relay_origin: str | None = None,
                     preserve_pending: bool = False) -> dict:
     settings = config()
+    if settings.get("directory_url") == DEFAULT_DIRECTORY_URL:
+        reconcile_automatic_channel_numbers({**settings,"auto_publish_channels":True})
     public_url = origin if origin is not None else settings["public_url"]
     origin = urllib.parse.urlsplit(public_url)
     if (origin.scheme != "https" or not origin.hostname or origin.username or origin.password or origin.query or origin.fragment
@@ -2158,12 +2214,19 @@ def save_channel(payload: dict, channel_id: str = "") -> dict:
     global SYNCED_CHANNEL_NUMBERS
     with PUBLISH_LOCK:
         payload = dict(payload)
+        payload.pop("_automatic_assignments",None)
         if not channel_id:
             payload.setdefault("branding", {"enabled": True})
         values = channels()
         previous = next((value for value in values if value.get("id") == channel_id), None)
         if channel_id and not previous:
             raise ValueError("Channel not found.")
+        automatic = payload.get("automatic_number") is True
+        if automatic:
+            used={str(row.get("number")) for row in values}
+            number=1
+            while str(number) in used:number+=1
+            payload["number"]=previous["number"] if previous else str(number)
         if previous:
             if previous.get("playback_mode") == "shuffle":
                 payload["restore_preset"] = True
@@ -2180,7 +2243,11 @@ def save_channel(payload: dict, channel_id: str = "") -> dict:
         if changed and any(row["id"] != channel_id and channel_number_key(row["number"]) == number for row in values):
             raise ValueError(f'Channel {item["number"]} is already used in this Studio. Choose a different number.')
         settings = config()
-        if changed and settings["directory_url"] == DEFAULT_DIRECTORY_URL:
+        if automatic:
+            proposed=[item if row["id"]==channel_id else row for row in values] if previous else [*values,item]
+            payload["_automatic_assignments"]=automatic_channel_assignments(proposed,settings)
+            item["number"]=payload["_automatic_assignments"].get(item["id"],item["number"])
+        if changed and not automatic and settings["directory_url"] == DEFAULT_DIRECTORY_URL:
             if settings["auto_publish_channels"] and settings["creator_id"] and settings["creator_key"]:
                 path = f'/v1/creators/{settings["creator_id"]}/channel-numbers'
                 # Reconcile on the next heartbeat even if the reserve response is lost.
@@ -2243,6 +2310,7 @@ def write_channel(payload: dict, channel_id: str, item: dict) -> dict:
             values[index] = item
         else:
             values.append(item)
+        apply_channel_assignments(values,payload.get("_automatic_assignments",{}))
         atomic_json(CHANNELS_FILE, values)
         generate_exports(values)
         PUBLISH_CHANGED.set()
@@ -2279,15 +2347,19 @@ def remove_channel(channel_id: str) -> None:
 
 
 def reorder_channels(ids: list[str]) -> list[dict]:
-    with LOCK:
-        backup_state("reorder channels")
+    with PUBLISH_LOCK:
         values = channels()
         existing = {item["id"]: item for item in values}
         if set(ids) != set(existing) or len(ids) != len(existing):
             raise ValueError("Channel order did not match the saved channels.")
         ordered = [existing[channel_id] for channel_id in ids]
-        atomic_json(CHANNELS_FILE, ordered)
-        generate_exports(ordered)
+        mapping = automatic_channel_assignments(ordered,config(),reorder=True)
+        with LOCK:
+            backup_state("reorder channels")
+            apply_channel_assignments(ordered,mapping)
+            atomic_json(CHANNELS_FILE, ordered)
+            generate_exports(ordered)
+            PUBLISH_CHANGED.set()
         return ordered
 
 
@@ -5259,7 +5331,7 @@ def public_channel_catalog(base: str | None = None, *, extended: bool = False, b
                 "stop_epoch_ms": int(slot["stop"].timestamp() * 1000),
             } for slot in slots],
         })
-    return {"version": 1, "creator_version": DISCOVERY_VERSION, "cinema_supported": True, "guide_revision": revision,
+    return {"version": 1, "creator_version": DISCOVERY_VERSION, "cinema_supported": True, "guide_revision": revision, "automatic_channel_numbers": True,
             "generated_at": moment.isoformat(), "channels": result}
 
 
@@ -6008,6 +6080,7 @@ class Handler(BaseHTTPRequestHandler):
             elif parsed.path == "/api/directory/publish":
                 self.send_json(200, {"creator": publish_studio(payload)})
             elif parsed.path == "/api/channels":
+                payload["automatic_number"] = True
                 channel = save_channel(payload)
                 preference = payload.get("publish_worldwide")
                 pending = queue_channel_publication(channel, preference if isinstance(preference, bool) else None)
@@ -6059,7 +6132,9 @@ class Handler(BaseHTTPRequestHandler):
             if not self.path.startswith("/api/channels/"):
                 return self.send_json(404, {"error": "Not found"})
             channel_id = self.path.rsplit("/", 1)[-1]
-            self.send_json(200, {"channel": save_channel(self.body(CHANNEL_SAVE_BODY_BYTES), channel_id), "guide_revision": public_guide_revision()})
+            payload = self.body(CHANNEL_SAVE_BODY_BYTES)
+            payload["automatic_number"] = True
+            self.send_json(200, {"channel": save_channel(payload, channel_id), "guide_revision": public_guide_revision()})
         except Exception as exc:
             self.send_json(400, {"error": str(exc)})
 

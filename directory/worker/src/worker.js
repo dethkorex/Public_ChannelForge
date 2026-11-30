@@ -23,6 +23,7 @@ export class StudioIndex extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS registry_import (id INTEGER PRIMARY KEY, cursor TEXT, due INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS channel_numbers (key TEXT NOT NULL, channel_id TEXT NOT NULL, number TEXT NOT NULL, PRIMARY KEY(key,channel_id,number))");
     this.sql.exec("CREATE INDEX IF NOT EXISTS channel_number_lookup ON channel_numbers(number)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS automatic_channel_numbers (key TEXT NOT NULL, channel_id TEXT NOT NULL, number TEXT NOT NULL, PRIMARY KEY(key,channel_id))");
     this.sql.exec("CREATE TABLE IF NOT EXISTS channel_number_activity (key TEXT NOT NULL, channel_id TEXT NOT NULL, number TEXT NOT NULL, last_online INTEGER NOT NULL, PRIMARY KEY(key,channel_id,number))");
     // Existing claims get a full grace period when their prior activity is unknown.
     this.sql.exec("INSERT OR IGNORE INTO channel_number_activity SELECT key,channel_id,number,? FROM channel_numbers", Math.floor(Date.now()/1000));
@@ -34,6 +35,18 @@ export class StudioIndex extends DurableObject {
         this.rememberLegacyNumbers(row.key, JSON.parse(row.profile).channel_inventory);
       this.sql.exec("INSERT INTO migration VALUES(2,0)");
     });
+    // Preserve ordinary existing numbers; replace oversized manual numbers once.
+    this.expireChannelNumbers();
+    const oversized = new Map();
+    for (const row of this.sql.exec(`SELECT n.key,n.channel_id,n.number FROM channel_numbers n
+      LEFT JOIN automatic_channel_numbers a ON a.key=n.key AND a.channel_id=n.channel_id
+      WHERE a.channel_id IS NULL`).toArray()) {
+      if (!/^[1-9][0-9]{0,2}$/.test(row.number)) {
+        if (!oversized.has(row.key)) oversized.set(row.key, []);
+        oversized.get(row.key).push({id:row.channel_id});
+      }
+    }
+    for (const [key, channels] of oversized) this.allocateChannelNumbers(key, channels);
   }
 
   moderationSnapshot(now) { return this.moderation.snapshot(now); }
@@ -128,7 +141,10 @@ export class StudioIndex extends DurableObject {
     this.sql.exec(`DELETE FROM channel_numbers WHERE EXISTS (
       SELECT 1 FROM channel_number_activity a WHERE a.key=channel_numbers.key
       AND a.channel_id=channel_numbers.channel_id AND a.number=channel_numbers.number AND a.last_online<=?)`, now-7*86400);
-    this.sql.exec("DELETE FROM channel_number_activity WHERE key NOT IN (SELECT key FROM profiles)");
+    this.sql.exec(`DELETE FROM channel_number_activity WHERE key NOT IN (SELECT key FROM profiles)
+      AND NOT EXISTS (SELECT 1 FROM channel_numbers n WHERE n.key=channel_number_activity.key AND n.channel_id=channel_number_activity.channel_id)`);
+    this.sql.exec(`DELETE FROM automatic_channel_numbers WHERE key NOT IN (SELECT key FROM profiles)
+      AND NOT EXISTS (SELECT 1 FROM channel_numbers n WHERE n.key=automatic_channel_numbers.key AND n.channel_id=automatic_channel_numbers.channel_id)`);
   }
 
   channelNumberAvailable(number, key = "", channelId = "") {
@@ -143,7 +159,65 @@ export class StudioIndex extends DurableObject {
     return Boolean(this.sql.exec("SELECT 1 FROM channel_numbers WHERE number=? LIMIT 1", number).toArray().length);
   }
 
+  assignedChannelNumbers(key) {
+    return this.sql.exec("SELECT channel_id AS id,number FROM channel_numbers WHERE key=? ORDER BY CAST(number AS INTEGER),number",key).toArray().map(c=>({id:c.id,number:c.number}));
+  }
+
+  canonicalNumbers(profile,key) {
+    const assignments=this.assignedChannelNumbers(key), numbers=new Map(assignments.map(c=>[c.id,c.number]));
+    profile.channel_numbers=assignments;
+    if(Array.isArray(profile.channel_inventory))profile.channel_inventory=profile.channel_inventory.map(c=>numbers.has(c.id)?{...c,number:numbers.get(c.id)}:c);
+    return profile;
+  }
+
+  allocateChannelNumbers(key,channels,reorder=false,pending=false) {
+    return this.storage.transactionSync(()=>this.allocateAutomaticNumbers(key,channels,reorder,pending));
+  }
+
+  allocateAutomaticNumbers(key,channels,reorder=false,pending=false) {
+    this.expireChannelNumbers();
+    const all=this.sql.exec("SELECT key,channel_id,number FROM channel_numbers").toArray();
+    const existingIds=new Set(all.filter(c=>c.key===key).map(c=>c.channel_id));
+    if(pending&&!this.get(key)){
+      if(existingIds.size+channels.filter(c=>!existingIds.has(c.id)).length>32)throw new Error('Publish this Studio before reserving more channel numbers.');
+      if(!existingIds.size&&new Set(all.map(c=>c.key)).size>=4096)throw new Error('Directory registration capacity reached.');
+    }
+    const ids=new Set(channels.map(c=>c.id));
+    if(ids.size!==channels.length||ids.size>1024)throw new Error('Invalid automatic channel list.');
+    const own=new Map(), used=new Set(all.map(c=>c.number));
+    const automatic=new Map(this.sql.exec("SELECT channel_id,number FROM automatic_channel_numbers WHERE key=?",key).toArray().map(c=>[c.channel_id,c.number]));
+    for(const row of all.filter(c=>c.key===key&&ids.has(c.channel_id))) {
+      const other=all.some(c=>c.number===row.number&&(c.key!==key||c.channel_id!==row.channel_id));
+      if(!other&&(/^[1-9][0-9]{0,2}$/.test(row.number)||automatic.get(row.channel_id)===row.number))own.set(row.channel_id,row.number);
+      else if(!other)used.delete(row.number);
+    }
+    let next=1;
+    const assignments=channels.map(c=>{
+      let number=own.get(c.id);
+      if(!number){while(used.has(String(next)))next++;number=String(next++);used.add(number);}
+      return {id:c.id,number};
+    });
+    if(reorder){const slots=assignments.map(c=>c.number).sort((a,b)=>Number(a)-Number(b));assignments.forEach((c,i)=>c.number=slots[i]);}
+    const now=Math.floor(Date.now()/1000);
+    for(const channel of assignments) {
+      const activity=this.sql.exec("SELECT MAX(last_online) AS at FROM channel_number_activity WHERE key=? AND channel_id=?",key,channel.id).one().at;
+      this.sql.exec("DELETE FROM channel_numbers WHERE key=? AND channel_id=?",key,channel.id);
+      this.sql.exec("DELETE FROM channel_number_activity WHERE key=? AND channel_id=?",key,channel.id);
+      this.sql.exec("INSERT INTO channel_numbers VALUES(?,?,?)",key,channel.id,channel.number);
+      this.sql.exec("INSERT INTO channel_number_activity VALUES(?,?,?,?)",key,channel.id,channel.number,activity??(pending&&!this.get(key)?now-7*86400+600:now));
+      this.sql.exec("INSERT OR REPLACE INTO automatic_channel_numbers VALUES(?,?,?)",key,channel.id,channel.number);
+    }
+    const profile=this.get(key);
+    if(profile)this.sql.exec("UPDATE profiles SET profile=?,generation=? WHERE key=?",JSON.stringify(this.canonicalNumbers(profile,key)),crypto.randomUUID(),key);
+    return assignments;
+  }
+
   applyChannelNumbers(key, channels, mode) {
+    const automatic=new Set(this.sql.exec("SELECT channel_id FROM automatic_channel_numbers WHERE key=?",key).toArray().map(c=>c.channel_id));
+    if(channels.some(c=>automatic.has(c.id))){
+      const assigned=new Map(this.allocateAutomaticNumbers(key,channels.filter(c=>automatic.has(c.id))).map(c=>[c.id,c.number]));
+      channels=channels.map(c=>assigned.has(c.id)?{...c,number:assigned.get(c.id)}:c);
+    }
     this.expireChannelNumbers();
     const own = new Set(this.sql.exec("SELECT channel_id,number FROM channel_numbers WHERE key=?", key).toArray()
       .map(row => JSON.stringify([row.channel_id,row.number])));
@@ -164,6 +238,7 @@ export class StudioIndex extends DurableObject {
     this.sql.exec(`DELETE FROM channel_number_activity WHERE key=? AND NOT EXISTS (
       SELECT 1 FROM channel_numbers n WHERE n.key=channel_number_activity.key AND n.channel_id=channel_number_activity.channel_id AND n.number=channel_number_activity.number)`, key);
     this.sql.exec("INSERT OR IGNORE INTO managed_channel_numbers VALUES(?)", key);
+    if(mode==='sync')this.sql.exec(`DELETE FROM automatic_channel_numbers WHERE key=? AND channel_id NOT IN (SELECT channel_id FROM channel_numbers WHERE key=?)`,key,key);
     return "ok";
   }
 
@@ -175,7 +250,7 @@ export class StudioIndex extends DurableObject {
       if (result === "ok" && mode === "sync" && Array.isArray(profile.channel_inventory)) {
         const ids = new Set(channels.map(channel => channel.id));
         profile.channel_inventory = profile.channel_inventory.filter(channel => ids.has(channel.id));
-        this.sql.exec("UPDATE profiles SET profile=?,generation=? WHERE key=?", JSON.stringify(profile), crypto.randomUUID(), key);
+        this.sql.exec("UPDATE profiles SET profile=?,generation=? WHERE key=?", JSON.stringify(this.canonicalNumbers(profile,key)), crypto.randomUUID(), key);
       }
       return result;
     });
@@ -209,7 +284,7 @@ export class StudioIndex extends DurableObject {
       this.rememberLegacyNumbers(key, profile.channel_inventory);
     }
     if(reachable)delete profile.listing_archived_at;
-    const encoded = JSON.stringify(profile);
+    const encoded = JSON.stringify(this.canonicalNumbers(profile,key));
     const routeChanged = existing && ["guide_url", "status_url", "playlist_url", "vault_url"]
       .some(field => profile[field] !== existing.profile[field]);
     this.sql.exec(`INSERT INTO profiles(key,slug,profile,generation,reachable) VALUES(?,?,?,?,?)
@@ -306,6 +381,8 @@ export class StudioIndex extends DurableObject {
       if(observed.version){profile.verified_creator_version=observed.version;profile.version_verified_at=now;}
       this.expireChannelNumbers(now);
       if (observed.inventory && !profile.listing_archived_at) {
+        const assigned=new Map(this.assignedChannelNumbers(key).map(c=>[c.id,c.number]));
+        observed.inventory=observed.inventory.map(c=>assigned.has(c.id)?{...c,number:assigned.get(c.id)}:c);
         for (const channel of observed.inventory) {
           this.sql.exec("UPDATE channel_number_activity SET last_online=? WHERE key=? AND channel_id=? AND number=?", now, key, channel.id, channelNumberKey(channel.number));
         }

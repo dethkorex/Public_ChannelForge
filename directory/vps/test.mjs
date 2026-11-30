@@ -7,6 +7,45 @@ import {makeEnvironment} from './runtime.mjs';
 import {StudioIndex,default as worker} from '../worker/src/worker.js';
 import edge from '../worker/src/edge-proxy.js';
 
+test('automatic slots are unique, stable, reusable and reorder only their creator',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'cf-auto-number-test-'));let runtime=makeEnvironment(StudioIndex,root);
+ t.after(()=>{runtime.close();rmSync(root,{recursive:true,force:true})});
+ let index=runtime.env.STUDIO_INDEX.getByName('published-studios'),now=Math.floor(Date.now()/1000);
+ const profile=id=>({id,slug:id,name:id,key_hash:id,channel_inventory:[]});
+ index.put(profile('owner'),now,true,true);index.put(profile('other'),now,true,true);
+ assert.equal(index.channelNumbers('creator:owner',[{id:'first',number:'7'},{id:'large',number:'9999'}],'sync'),'ok');
+ assert.equal(index.channelNumbers('creator:other',[{id:'other',number:'8'}],'sync'),'ok');
+ runtime.close();runtime=makeEnvironment(StudioIndex,root);index=runtime.env.STUDIO_INDEX.getByName('published-studios');
+ let assigned=index.assignedChannelNumbers('creator:owner');
+ assert.deepEqual(assigned,[{id:'large',number:'1'},{id:'first',number:'7'}]);
+ const mapping=index.allocateChannelNumbers('creator:owner',[{id:'first'},{id:'large'}],true);
+ assert.deepEqual(mapping,[{id:'first',number:'1'},{id:'large',number:'7'}]);
+ assert.deepEqual(index.allocateChannelNumbers('creator:owner',[{id:'first'},{id:'large'}]),mapping);
+ assert.deepEqual(index.assignedChannelNumbers('creator:other'),[{id:'other',number:'8'}]);
+ assert.equal(index.channelNumbers('creator:owner',[{id:'first',number:'9999'},{id:'large',number:'9998'}],'sync'),'ok');
+ assert.deepEqual(index.assignedChannelNumbers('creator:owner'),mapping);
+ index.channelNumbers('creator:owner',[{id:'large',number:'7'}],'sync');
+ assert.deepEqual(index.allocateChannelNumbers('creator:other',[{id:'new'}]),[{id:'new',number:'1'}]);
+ assert.equal(index.get('creator:owner').key_hash,'owner');
+});
+
+test('pending first-create allocations race safely and expire without publishing',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'cf-pending-numbers-'));const runtime=makeEnvironment(StudioIndex,root);
+ t.after(()=>{runtime.close();rmSync(root,{recursive:true,force:true})});
+ const call=async key=>{
+  const response=await worker.fetch(new Request('https://directory.example/v1/channel-numbers/allocate',{
+   method:'POST',headers:{authorization:'Bearer '+key,'content-type':'application/json'},body:JSON.stringify({channels:[{id:'channel'}]})}),runtime.env,runtime.ctx);
+  assert.equal(response.status,200);return response.json();
+ };
+ const results=await Promise.all([call('a'.repeat(64)),call('b'.repeat(64))]);
+ assert.equal(new Set(results.map(r=>r.channels[0].number)).size,2);
+ assert.deepEqual(await call('a'.repeat(64)),results[0]);
+ const index=runtime.env.STUDIO_INDEX.getByName('published-studios');
+ index.expireChannelNumbers(Math.floor(Date.now()/1000)+601);
+ assert.equal(index.channelNumberOwner('1'),false);
+ assert.equal(index.channelNumberOwner('2'),false);
+});
+
 test('VPS directory preserves keys, claims and moderation across service restart',async t=>{
  const root=mkdtempSync(join(tmpdir(),'cf-directory-test-')),owner='c'.repeat(64),key='a'.repeat(64);
  const original=globalThis.fetch;

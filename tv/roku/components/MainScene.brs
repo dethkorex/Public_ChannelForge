@@ -1381,6 +1381,15 @@ sub storeStudioGuide(task as object)
     end if
   end for
   if m.channels.content = invalid then m.channels.content = CreateObject("roSGNode", "ContentNode")
+  numbered = []
+  for each row in m.guideRows
+    numbered.Push({position: Val(row.shortDescriptionLine1), item: row})
+  end for
+  numbered.SortBy("position")
+  m.guideRows = []
+  for each row in numbered
+    m.guideRows.Push(row.item)
+  end for
   applyGuideSort()
   updateHomeFeature()
 end sub

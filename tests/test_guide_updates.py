@@ -108,6 +108,10 @@ async function readStudioGuide(url){
         script += js("function prohibitedAdultMedia(", "async function refreshDirectory(")
         script += r'''
 (async()=>{
+ const numbered={...creator,channel_numbers:[{id:'c',number:'21'}]};
+ const content={channels:[{id:'c',number:'9999',stream_url:'https://studio.example/live/c.m3u8',online:true}]};
+ assert.equal(studioGuideRows(numbered,content)[0].number,'21','Older Studio oversized numbers use the directory assignment');
+ assert.equal(studioGuideRows(numbered,{...content,automatic_channel_numbers:true,channels:[{...content.channels[0],number:'3'}]})[0].number,'3','A fresh Studio reorder wins over a stale directory snapshot');
   await scanStudio(creator);
   assert.equal(channelsByStudio.get(creator.playlist_url)[0].programs[0].title,'one');
   revision='two';await pollGuideRevisions();

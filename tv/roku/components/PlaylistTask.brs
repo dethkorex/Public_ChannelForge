@@ -62,6 +62,10 @@ sub load()
             if channel.state <> invalid then node.availability = channel.state
             if channel.name <> invalid then node.title = channel.name
             if channel.number <> invalid then node.shortDescriptionLine1 = channel.number.ToStr()
+            if catalog.automatic_channel_numbers <> true and m.top.sourceStudio <> invalid
+              assignments = m.top.sourceStudio.channelNumbers
+              if type(assignments) = "roAssociativeArray" and assignments.DoesExist(node.channelId) then node.shortDescriptionLine1 = assignments[node.channelId]
+            end if
             if channel.channel_rating <> invalid then node.channelRating = channel.channel_rating
             if channel.channel_rating_rank <> invalid and channel.channel_rating_rank >= 1 and channel.channel_rating_rank <= 9 then node.ratingRank = channel.channel_rating_rank
             if channel.logo_url <> invalid then node.hdPosterUrl = channel.logo_url
@@ -130,6 +134,10 @@ sub appendPlaylist(root as object, payload as string)
         node.shortDescriptionLine1 = number.ToStr()
         if matchedId.Count() > 1 then node.channelId = matchedId[1]
         if matchedNumber.Count() > 1 then node.shortDescriptionLine1 = matchedNumber[1]
+        if m.top.sourceStudio <> invalid
+          assignments = m.top.sourceStudio.channelNumbers
+          if type(assignments) = "roAssociativeArray" and assignments.DoesExist(node.channelId) then node.shortDescriptionLine1 = assignments[node.channelId]
+        end if
         if matchedRating.Count() > 1 then node.channelRating = matchedRating[1]
         if matchedRank.Count() > 1 then node.ratingRank = Int(Val(matchedRank[1]))
         node.url = line

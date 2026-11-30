@@ -43,6 +43,14 @@ sub load()
     if creator.state <> "offline" and not (creator.state = invalid and creator.online = false)
       node = root.CreateChild("ContentNode")
       node.AddField("studioId", "string", false)
+      node.AddField("channelNumbers", "assocarray", false)
+      numbers = {}
+      if type(creator.channel_numbers) = "roArray"
+        for each assignment in creator.channel_numbers
+          if assignment.id <> invalid and assignment.number <> invalid then numbers[assignment.id] = assignment.number
+        end for
+      end if
+      node.channelNumbers = numbers
       if creator.id <> invalid then node.studioId = creator.id
       if creator.name <> invalid then node.title = creator.name
       if creator.description <> invalid then node.description = creator.description

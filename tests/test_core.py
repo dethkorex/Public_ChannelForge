@@ -37,7 +37,7 @@ class CoreTests(unittest.TestCase):
 
     def setUp(self):
         app.DATA_DIR.mkdir(parents=True, exist_ok=True)
-        app.atomic_json(app.CONFIG_FILE, {"plex_url": "http://127.0.0.1:32400", "plex_token": "test", "guide_hours": 2, "port": 8787, "bind_host": "127.0.0.1", "public_url": ""})
+        app.atomic_json(app.CONFIG_FILE, {"plex_url": "http://127.0.0.1:32400", "plex_token": "test", "guide_hours": 2, "port": 8787, "bind_host": "127.0.0.1", "public_url": "", "auto_publish_channels": False})
         app.atomic_json(app.CHANNELS_FILE, [])
         app.VAULT_CATALOG_FILE.unlink(missing_ok=True)
         app.LOCAL_LIBRARY_CACHE.clear()

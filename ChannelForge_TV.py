@@ -28,7 +28,7 @@ from linux_runtime import (
 from release_metadata import read_latest_release, version_tuple
 from windows_distribution import clean_windows_update_cache, published_hash, verified_download, verified_windows_setup, windows_setup_asset, windows_update_cache
 
-VERSION = "4.6.17"
+VERSION = "4.6.18"
 VERSION_LABEL = f"Alpha Version {VERSION.removesuffix('.0')}"
 DIRECTORY = "https://channelforge-vps.tailb58ce4.ts.net/directory/v1/catalog"
 DIRECTORY_FALLBACK = "https://raw.githubusercontent.com/dethkorex/Public_ChannelForge/main/directory/catalog.json"
@@ -809,6 +809,7 @@ function studioGuideRows(creator,value){
         !(creator.blocked_channel_ids||[]).includes(channel.id)&&
         !['offline','reconnecting'].includes(channel.state)&&!((channel.air_until_epoch_ms||Date.parse(channel.air_until))<=Date.now()))
         .map(channel=>({...channel,creator_name:creator.name,studio_id:creator.public_id||creator.id||creator.playlist_url,
+            number:value.automatic_channel_numbers?channel.number:(creator.channel_numbers||[]).find(row=>row.id===channel.id)?.number||channel.number,
             state:channel.state||(channel.online?'broadcasting':'standby'),
             stream_url:creatorMedia(channel.stream_url,creator),
             continuous_url:creatorMedia(channel.continuous_url,creator),
