@@ -55,3 +55,33 @@ test('failed automatic ordering does not let the creator save a misleading raw l
   assert.equal(f.controls['#selected-media-list'].inert,false);
   assert.match(f.controls['#lineup-edit-status'].textContent,/retry/);
 });
+
+test('franchise rotation requires reviewed groups before allowing the next builder step', async () => {
+  const f=fixture(async ()=>({items:[{position:0},{position:2},{position:1}]}));
+  f.controls['#playback-mode'].value='franchise_rotation';
+  await f.context.refreshLineup(f.choices);
+  assert.equal(f.controls['#builder-next'].disabled,true);
+  assert.match(f.controls['#lineup-edit-status'].textContent,/Review franchise groups/);
+  for (const choice of f.choices) choice.items=choice.items.map(item=>({...item,franchise_group:'Confirmed group'}));
+  await f.context.refreshLineup(f.choices);
+  assert.equal(f.controls['#builder-next'].disabled,false);
+});
+
+test('large arranged lineups keep every item while rendering a bounded number of cards; search finds later items', () => {
+  const controls={};
+  for(const id of ['#selected-media-list','#lineup-search','#lineup-count','#lineup-more','#lineup-empty','#clear-media','#preview-lineup']) controls[id]={value:'',scrollTop:0};
+  const c=vm.createContext({$:selector=>controls[selector],lineupDisplayLimit:200,displayedLineup:[],
+    escapeHtml:String,mediaSearchText:value=>String(value).toLowerCase(),mediaThumb:()=>''});
+  vm.runInContext(script.slice(script.indexOf('function renderLineup('),script.indexOf('function fetchLineupPlan(')),c);
+  vm.runInContext(script.slice(script.indexOf('function filterLineup('),script.indexOf('async function diagnosePlayback(')),c);
+  const choices=Array.from({length:10000},(_,n)=>({title:`Title ${n}`,type:'movie',items:[{id:String(n)}]}));
+  c.renderLineup(choices);
+  assert.equal((controls['#selected-media-list'].innerHTML.match(/class="lineup-card"/g)||[]).length,200);
+  assert.equal(c.displayedLineup.length,10000);
+  assert.equal(controls['#lineup-more'].hidden,false);
+  controls['#lineup-search'].value='Title 9999';
+  c.filterLineup();
+  assert.match(controls['#selected-media-list'].innerHTML,/data-lineup-index="9999"/);
+  assert.equal(controls['#lineup-more'].hidden,true);
+  assert.equal(c.displayedLineup.length,10000);
+});

@@ -11,12 +11,12 @@ class MixedRotationTests(unittest.TestCase):
                          title=f"{show} episode {number}", type="episode", season=1,
                          episode=number, duration_ms=60000, source=source)
                     for number in range(40, 0, -1) for show in ("Unknown series alpha", "Unknown series beta")]
-        movies = [dict(id=f"film-{number}", title=f"Unrelated film {number}", type="movie", duration_ms=60000,
+        movies = [dict(id=f"film-{number}", title=f"Unrelated film {number}", type="movie", duration_ms=60000, release_date=f"200{number}-01-01",
                        source=source) for number in range(6)]
         return episodes + movies
 
     def channel(self, items=None, **values):
-        return dict(id="stable", playback_mode="mixed_rotation", lineup_seed="a" * 32,
+        return dict(id="stable", playback_mode="mixed_rotation", mixed_rotation_version=app.MIXED_ROTATION_VERSION, lineup_seed="a" * 32,
                     schedule_anchor="2026-11-30T14:33:39+00:00", items=self.items() if items is None else items, **values)
 
     def test_rotates_any_series_from_first_episode_and_spreads_movies_throughout(self):
@@ -30,6 +30,7 @@ class MixedRotationTests(unittest.TestCase):
                 for show in {x["series"] for x in episodes}:
                     self.assertEqual([x["episode"] for x in episodes if x["series"] == show], list(range(1, 41)))
                 movie_positions = [i for i, x in enumerate(lineup) if x["type"] == "movie"]
+                self.assertEqual([x["id"] for x in lineup if x["type"] == "movie"], [f"film-{n}" for n in range(6)])
                 self.assertGreater(movie_positions[0], 0)
                 self.assertGreater(movie_positions[-1], len(lineup) * .75)
                 self.assertTrue(all(b - a > 1 for a, b in zip(movie_positions, movie_positions[1:])))
@@ -43,6 +44,34 @@ class MixedRotationTests(unittest.TestCase):
         lineup = app.scheduled_items(self.channel(items))
         self.assertEqual([x["season"] for x in lineup], [1, 2, 6, 0])
         self.assertTrue(all(x["episode"] == 3 for x in lineup))
+
+    def test_movies_follow_release_dates_not_library_added_dates_with_stable_fallbacks(self):
+        movies = [dict(id="later", type="movie", title="Another sequel", release_date="2019-01-01", added_at="2000-01-01"),
+                  dict(id="unknown-a", type="movie"), dict(id="year-only", type="movie", year="1999"),
+                  dict(id="original", type="movie", release_date="1977-05-25", added_at="2030-01-01"),
+                  dict(id="unknown-b", type="movie"), dict(id="same-day", type="movie", release_date="2019-01-01")]
+        episodes = [dict(id=f"ep{n}", type="episode", series="Any show", season=1, episode=n) for n in range(1, 11)]
+        for count in (0, 1, 2, 10):
+            with self.subTest(episode_count=count):
+                lineup = app.scheduled_items(self.channel(movies + episodes[:count]))
+                self.assertEqual([x["id"] for x in lineup if x["type"] == "movie"],
+                                 ["original", "year-only", "later", "same-day", "unknown-a", "unknown-b"])
+
+    def test_earlier_variety_channels_keep_existing_movie_order_until_explicit_restore(self):
+        previous = app.clean_channel(dict(name="Existing", number="1", playback_mode="mixed_rotation", items=self.items()))
+        previous.pop("mixed_rotation_version")  # The first public variety build.
+        previous["lineup_seed"] = "a" * 32
+        expected = app.scheduled_items(previous)
+        for restore in (False, True):
+            payload = dict(previous, restore_preset=restore, channel_id=previous["id"])
+            draft = app.clean_channel(payload, previous["id"])
+            app.preserve_lineup_preset(draft, previous, payload)
+            self.assertEqual(self.preview(payload, previous), [x["id"] for x in app.scheduled_items(draft)])
+            if restore:
+                self.assertEqual(draft["mixed_rotation_version"], app.MIXED_ROTATION_VERSION)
+                self.assertEqual([x["id"] for x in app.scheduled_items(draft) if x["type"] == "movie"], [f"film-{n}" for n in range(6)])
+            else:
+                self.assertEqual(app.scheduled_items(draft), expected)
 
     def test_movies_only_tv_only_uneven_shows_and_identical_names_on_different_servers(self):
         for items in ([x for x in self.items() if x["type"] == "movie"],

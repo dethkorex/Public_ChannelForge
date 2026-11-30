@@ -368,6 +368,12 @@ main { margin-left: var(--studio-rail); }
 .lineup-preview-dialog h2 { margin: 0; }
 .lineup-preview-dialog p { margin: 9px 0; color: #c5d3e9; }
 .lineup-preview-dialog ol { max-height: 66vh; overflow: auto; margin: 0; padding-left: 3rem; }
+.franchise-groups-items { max-height: 55vh; overflow: auto; margin: 12px 0; display: grid; gap: 8px; }
+.franchise-group-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(160px, 1fr); align-items: center; gap: 16px; border: 1px solid #405279; border-radius: 8px; padding: 10px; }
+.franchise-group-row span { min-width: 0; overflow-wrap: anywhere; }
+.franchise-group-row input { display: block; width: 100%; }
+.franchise-group-row small { display: block; color: #bbcae0; }
+@media (max-width: 600px) { .franchise-group-row { grid-template-columns: 1fr; gap: 6px; } }
 .lineup-preview-dialog li { padding: 6px 10px; border-bottom: 1px solid #263955; }
 .lineup-preview-dialog li small { display: block; color: #b0dce9; }
 .builder-settings { overflow: auto; padding: 9px; max-width: 820px; }

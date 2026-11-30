@@ -280,16 +280,18 @@
     </section>
     <section class="builder-step builder-lineup" data-builder-step="2" aria-label="Arrange lineup">
       <div class="builder-toolbar lineup-toolbar">
-        <label>Playback order<select id="playback-mode" aria-describedby="preset-description"><option value="custom">Maximum customization · exact episode and movie order</option><option value="ordered" selected>Play selection in order</option><option value="shuffle">Shuffle every episode and movie · random episode order</option><option value="shuffle_in_order">Shuffle shows, episodes in order</option><option value="mixed_rotation">Shuffle shows in order + mix movies</option><option value="marathon">Marathon complete shows in selection order</option><option value="franchise">Smart chronological marathon · movies and TV</option></select></label>
+        <label>Playback order<select id="playback-mode" aria-describedby="preset-description"><option value="custom">Custom · exact episodes and movies</option><option value="ordered" selected>Play in selected order</option><option value="shuffle">Shuffle everything · episodes out of order</option><option value="shuffle_in_order">Shuffle shows · episodes in order</option><option value="mixed_rotation">Shows + movies · movies in release order</option><option value="franchise_rotation">Franchise shuffle · finish each series</option><option value="marathon">Complete-show marathons</option><option value="franchise">Chronological marathon · movies + episodes</option></select></label>
         <label id="franchise-order-field" hidden>Timeline<select id="franchise-order"><option value="release">Original release order</option><option value="story">Story order where known</option></select></label>
         <label>Find a title<input id="lineup-search" type="search" placeholder="Search your lineup"></label>
         <output id="lineup-count" aria-live="polite"></output>
+        <button type="button" id="review-franchise-groups" hidden>Review franchise groups</button>
         <button type="button" id="preview-lineup" hidden>Preview timeline</button>
         <button type="button" id="restore-preset" hidden>Restore preset order on save</button>
         <button type="button" id="clear-media">Clear selection</button>
         <p class="muted" id="preset-description"></p>
       </div>
       <div id="selected-media-list" class="selected-media-list" aria-label="Selected titles in lineup order"></div>
+      <button id="lineup-more" type="button" hidden>Show more</button>
       <p id="lineup-empty" class="empty" hidden></p>
       <span id="lineup-edit-status" class="lineup-announcement" role="status"></span>
     </section>
@@ -321,6 +323,18 @@
   </form></section>
   </main>
   <dialog id="lineup-preview-dialog" class="lineup-preview-dialog" aria-labelledby="lineup-preview-title"><div><h2 id="lineup-preview-title">Timeline preview</h2><form method="dialog"><button>Close</button></form></div><p id="lineup-preview-status" role="status"></p><ol id="lineup-preview-items"></ol></dialog>
+  <dialog id="franchise-groups-dialog" class="lineup-preview-dialog" aria-labelledby="franchise-groups-title">
+    <form id="franchise-groups-form">
+      <h2 id="franchise-groups-title">Franchise groups</h2>
+      <p>Titles with the same group name take turns as one franchise. Finish its earlier series before its later series. Different groups rotate between each other.</p>
+      <p class="muted">Groups are suggestions from title names. Check them: related titles with different names may need the same group, and similar names may be unrelated. Rename any group below.</p>
+      <label>Find a title or group<input id="franchise-groups-search" type="search" placeholder="Search selected titles"></label>
+      <p id="franchise-groups-status" role="status"></p>
+      <div id="franchise-groups-items" class="franchise-groups-items"></div>
+      <datalist id="franchise-group-names"></datalist>
+      <div class="actions"><button id="cancel-franchise-groups" type="button">Cancel</button><button id="apply-franchise-groups" class="primary" type="submit">Use these groups</button></div>
+    </form>
+  </dialog>
   <dialog id="plex-onboarding" class="onboarding-dialog"><div class="onboarding-brand"><div class="mark">CF</div><div><h2>Add your media</h2><p>Connect Plex or add folders already stored on this computer.</p></div></div><button id="add-local-onboarding" class="primary">Add a local media folder</button><button id="plex-signin" class="plex-signin">Sign in with Plex</button><p id="plex-signin-status" class="muted">Plex authentication opens securely on plex.tv. ChannelForge never receives your password.</p><button id="manual-plex-setup">Open all media-source settings</button></dialog>
   <div id="toast"></div>
   <script src="/hls.min.js"></script><script src="/app.js"></script><script src="/playback-diagnostics.js"></script>

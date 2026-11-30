@@ -54,7 +54,7 @@ from windows_distribution import clean_windows_update_cache, published_hash, rel
 
 APP_NAME = "Public_ChannelForge"
 APP_TITLE = "ChannelForge Studio"
-VERSION = "4.6.12"
+VERSION = "4.6.13"
 DISCOVERY_VERSION = VERSION.partition("-")[0]
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8787
@@ -2088,6 +2088,7 @@ def clean_channel(payload: dict, existing_id: str = "") -> dict:
             "genres": [str(value)[:80] for value in item.get("genres", []) if str(value).strip()][:20],
             "tags": [str(value)[:120] for value in item.get("tags", []) if str(value).strip()][:50],
             "series": str(item.get("series", ""))[:200],
+            "franchise_group": str(item.get("franchise_group") or "").strip()[:120],
             "series_id": jellyfin_id(item.get("series_id")) if item.get("source") == "jellyfin" else str(item.get("series_id") or "")[:128],
             "season": max(0, int(item.get("season", 0) or 0)), "episode": max(0, int(item.get("episode", 0) or 0)),
             "part_key": str(item.get("part_key", ""))[:500], "container": str(item.get("container", ""))[:30],
@@ -2104,6 +2105,9 @@ def clean_channel(payload: dict, existing_id: str = "") -> dict:
     if ceiling and any(not 0 < media_rating_level(item["content_rating"]) <= ceiling for item in normalized):
         raise ValueError(f"A {channel_rating} channel can only contain titles with a known rating of {channel_rating} or lower.")
     mode = str(payload.get("playback_mode", "ordered"))
+    if mode == "franchise_rotation":
+        for item, group in zip(normalized, rotation_group_labels(normalized)):
+            item["franchise_group"] = group
     return {
         "id": existing_id or secrets.token_hex(8), "name": name[:100], "number": number[:12],
         "section": section, "items": normalized, "channel_rating": channel_rating,
@@ -2111,8 +2115,9 @@ def clean_channel(payload: dict, existing_id: str = "") -> dict:
         **{field: str(payload.get(field, "" if existing_id else asset_id))[:80]
            for field, asset_id in DEFAULT_CHANNEL_ARTWORK.items()},
         "branding": studio_branding.settings(payload.get("branding")),
-        "playback_mode": mode if mode in {"custom", "ordered", "shuffle", "shuffle_in_order", "mixed_rotation", "marathon", "franchise"} else "ordered",
+        "playback_mode": mode if mode in {"custom", "ordered", "shuffle", "shuffle_in_order", "mixed_rotation", "franchise_rotation", "marathon", "franchise"} else "ordered",
         **({"lineup_seed": str(payload["lineup_seed"])} if re.fullmatch(r"[a-f0-9]{8,64}", str(payload.get("lineup_seed", ""))) else {}),
+        **({"mixed_rotation_version": MIXED_ROTATION_VERSION} if mode == "mixed_rotation" else {}),
         **({"franchise_timeline_version": FRANCHISE_TIMELINE_VERSION,
             "franchise_order": "story" if payload.get("franchise_order") == "story" else "release"} if mode == "franchise" else {}),
         "updated_at": datetime.now(timezone.utc).isoformat(),
@@ -2169,6 +2174,8 @@ def preserve_lineup_preset(item: dict, previous: dict, payload: dict) -> None:
     mode = item["playback_mode"]
     if mode == previous.get("playback_mode") and previous.get("lineup_seed") and not (restore or payload.get("lineup_reordered") is True):
         item["lineup_seed"] = previous["lineup_seed"]
+    if mode == previous.get("playback_mode") == "mixed_rotation" and not restore:
+        item["mixed_rotation_version"] = previous.get("mixed_rotation_version", 1)
     if (mode == previous.get("playback_mode") == "franchise" and not restore
             and item["franchise_order"] == previous.get("franchise_order", "release")):
         item["franchise_timeline_version"] = previous.get("franchise_timeline_version", 1)
@@ -2380,6 +2387,7 @@ def schedule_window(channel: dict, start: datetime, end: datetime, *, items: lis
 
 
 FRANCHISE_TIMELINE_VERSION = 2
+MIXED_ROTATION_VERSION = 2
 FRANCHISE_TIMELINES = {
     "alien": {
         "prometheus": 0, "alien covenant": 1, "alien": 2, "alien earth": 3,
@@ -2464,6 +2472,102 @@ def franchise_block_order(family: str, title: str, year: object, original: int) 
     return (0, exact, original) if exact is not None else (1, parsed_year, normalized, original)
 
 
+def rotation_block_key(item: dict) -> tuple:
+    if item.get("series") or item.get("type") == "episode":
+        return ("show", item.get("source") or "plex", item.get("plex_server_id", ""), item.get("section", ""),
+                item.get("series_id") or str(item.get("series") or item.get("id", "")).casefold())
+    return ("movie", *media_source_identity(item))
+
+
+def rotation_group_labels(items: list[dict]) -> list[str]:
+    """Suggest groups from selected titles; explicit creator choices always win.
+
+    Prefix matches are suggestions, never a claim to know every story universe.
+    Studio requires the creator to review them before saving this preset.
+    """
+    blocks = {}
+    for item in items:
+        blocks.setdefault(rotation_block_key(item), []).append(item)
+    tokens, titles, prefixes = {}, {}, {}
+    filler = {"the", "a", "an", "new", "of", "and", "adventures", "series", "season", "episode", "part", "chapter"}
+    for key, values in blocks.items():
+        title = str(values[0].get("series") or values[0].get("title") or values[0].get("id") or "Untitled")
+        titles[key] = title
+        words = tuple(word for word in re.findall(r"[^\W_]+", title.casefold()) if word not in filler)
+        tokens[key] = words
+        for size in range(1, min(4, len(words)) + 1):
+            prefix = words[:size]
+            if len(" ".join(prefix)) >= 4 and not prefix[0].isdigit():
+                prefixes.setdefault(prefix, set()).add(key)
+    labels = {}
+    for key, values in blocks.items():
+        explicit = list(dict.fromkeys(str(value.get("franchise_group") or "").strip() for value in values
+                                     if str(value.get("franchise_group") or "").strip()))
+        if len({value.casefold() for value in explicit}) > 1:
+            raise ValueError("All episodes of a TV series must use the same franchise group.")
+        if explicit:
+            labels[key] = explicit[0][:120]
+            continue
+        common = [tokens[key][:size] for size in range(1, min(4, len(tokens[key])) + 1)
+                  if len(prefixes.get(tokens[key][:size], ())) > 1]
+        suggested = max(common, key=len) if common else ()
+        labels[key] = (" ".join(suggested).title() if suggested else titles[key])[:120]
+    return [labels[rotation_block_key(item)] for item in items]
+
+
+def franchise_rotation_items(items: list[dict], seed: str) -> list[dict]:
+    labels = rotation_group_labels(items)
+    groups, seen = {}, set()
+    for original, (item, label) in enumerate(zip(items, labels)):
+        identity = media_source_identity(item)
+        if item.get("id") and identity in seen:
+            continue
+        seen.add(identity)
+        group = groups.setdefault(" ".join(label.casefold().split()), {})
+        key = rotation_block_key(item)
+        block = group.setdefault(key, {"original": original, "items": [], "show": key[0] == "show"})
+        block["items"].append(item)
+
+    def premiere(block):
+        years = [str(item.get("year") or "") for item in block["items"]]
+        dates = [release_sort_date(item) for item in block["items"]]
+        if block["show"]:
+            years = [year for year in years if re.fullmatch(r"(?:18|19|20|21)\d{2}", year)]
+            if years and min(years) < min(dates)[:4]:
+                dates.append(min(years) + "-01-01")
+        return min(dates)
+
+    queues = []
+    names = sorted(groups, key=lambda name: hashlib.sha256(f"{seed}:franchise:{name}".encode()).digest())
+    for name in names:
+        blocks = list(groups[name].values())
+        shows = sorted((block for block in blocks if block["show"]), key=lambda block: (premiere(block), block["original"]))
+        movies = sorted((block["items"][0] for block in blocks if not block["show"]), key=release_sort_date)
+        movie_index, queue = 0, []
+        for block in shows:
+            episodes = sorted(block["items"], key=lambda item: (int(item.get("season", 0)) == 0,
+                              int(item.get("season", 0)), int(item.get("episode", 0)), str(item.get("title", ""))))
+            for episode in episodes:
+                air_date = release_sort_date(episode)
+                if air_date == "9999-12-31":
+                    air_date = premiere(block)
+                while (movie_index < len(movies) and release_sort_date(movies[movie_index]) != "9999-12-31"
+                       and release_sort_date(movies[movie_index]) <= air_date):
+                    queue.append(movies[movie_index])
+                    movie_index += 1
+                queue.append(episode)
+        queue.extend(movies[movie_index:])
+        queues.append(iter(queue))
+    pending, result = deque(queues), []
+    while pending:
+        queue = pending.popleft()
+        item = next(queue, None)
+        if item is not None:
+            result.append(item)
+            pending.append(queue)
+    return result
+
+
 def timeline_items(channel: dict) -> list[dict]:
     programmes = scheduled_items(channel)
     return studio_branding.with_interstitials(programmes, studio_branding.settings(channel.get("branding")),
@@ -2495,6 +2599,8 @@ def scheduled_items(channel: dict) -> list[dict]:
             yield original, item
 
     stable_key = lambda item: hashlib.sha256(f"{seed}:{item_identity(item)}".encode()).hexdigest()
+    if mode == "franchise_rotation":
+        return franchise_rotation_items(items, seed)
     if mode == "mixed_rotation":
         # One episode per available show per round. Movie slots are spread
         # across the full rotation rather than exhausted in its opening round.
@@ -2504,7 +2610,10 @@ def scheduled_items(channel: dict) -> list[dict]:
                 shows.setdefault(series_group(item), []).append(item)
             else:
                 movies.append(item)
-        ordered_movies = sorted(movies, key=stable_key)
+        # Keep movie release order separate from their mixed insertion points.
+        # Stable sort preserves selection order for tied or missing dates.
+        movie_key = release_sort_date if channel.get("mixed_rotation_version") == MIXED_ROTATION_VERSION else stable_key
+        ordered_movies = sorted(movies, key=movie_key)
         if not shows:
             return ordered_movies
         names = sorted(shows, key=lambda name: hashlib.sha256(f"{seed}:show:{name}".encode()).digest())
@@ -5665,7 +5774,8 @@ class Handler(BaseHTTPRequestHandler):
                 if previous:
                     preserve_lineup_preset(draft, previous, payload)
                 positions = {id(item): index for index, item in enumerate(draft["items"])}
-                self.send_json(200, {"items": [{"title": item["title"], "type": item["type"],
+                self.send_json(200, {"groups": [{"position": index, "group": item.get("franchise_group", "")} for index, item in enumerate(draft["items"])],
+                    "items": [{"title": item["title"], "type": item["type"], "group": item.get("franchise_group", ""),
                     "position": positions[id(item)],
                     "date": item.get("release_date") or item.get("release_year") or (item.get("year", "") if not item.get("series") else "")}
                     for item in scheduled_items(draft)]})

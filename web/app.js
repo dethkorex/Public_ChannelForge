@@ -1,6 +1,6 @@
 let state={channels:[],assets:[],tools:[],config:{}},libraries=[],mediaChoices=[],workspaceMedia=[],libraryMediaCache=new Map(),hlsPlayer=null,activeChannel="",draggedChannel="",builderStep=1,retuneTimer=0,updateRelease=null,plexSigninTimer=0,guideOffsetHours=0;
 const selectedLineup = new Map();
-let displayedLineup = [], lineupOrderRequest = 0, lineupSeed = '';
+let displayedLineup = [], lineupOrderRequest = 0, lineupSeed = '', lineupDisplayLimit = 200;
 let mediaLoadRequest = 0, workspaceLibraryRequest = 0, workspaceMediaRequest = 0;
 let libraryRequest, libraryFetchedAt = 0;
 let builderLibraryKind = "all", builderLibraries = [], builderLibraryRequest = 0;
@@ -22,7 +22,7 @@ const nextChannelNumber=()=>String(Math.max(0,...state.channels.map(channel=>Num
 if(window.Hls){Hls.DefaultConfig.manifestLoadingTimeOut=30000;Hls.DefaultConfig.fragLoadingTimeOut=30000}
 async function api(path,options={}){const response=await fetch(path,{headers:{"Content-Type":"application/json"},...options});const data=await response.json();if(!response.ok)throw new Error(data.error||`Request failed (${response.status})`);return data}
 function toast(message,error=false){const el=$("#toast");el.textContent=message;el.className=error?"show error":"show";setTimeout(()=>el.className="",3500)}
-function renderChannels(){const box=$("#channel-list");box.innerHTML=state.channels.length?state.channels.map(c=>{const logo=state.assets.find(a=>a.id===c.logo_asset_id),live=state.now_playing?.[c.id],finished=Date.parse(c.air_until)<=Date.now(),mode={custom:"Maximum customization",ordered:"In order",shuffle:"Shuffled",shuffle_in_order:"Shuffle shows · episodes in order",mixed_rotation:"Shows in order + mixed movies",marathon:"Series marathon",franchise:"Smart franchise timeline"}[c.playback_mode||"ordered"];return `<article class="channel-card" draggable="true" data-channel-card="${c.id}" data-search="${escapeHtml(`${c.name} ${c.number}`.toLowerCase())}">${logo?`<img class="channel-logo-small" src="/user-assets/${encodeURIComponent(logo.filename)}" alt="">`:""}<span class="drag-handle">⋮⋮</span><span class="channel-number">CH ${escapeHtml(c.number)} · ${finished?"OFFLINE":"LIVE"}</span><h3>${escapeHtml(c.name)}</h3><p class="meta">${finished?"Lineup finished":live?`Now playing: ${escapeHtml(live.title)}`:`${c.items.length} titles in rotation`} · ${mode}</p><div class="actions">${finished?`<button class="primary" data-channel-action="reair" data-id="${c.id}">Put back on TV</button>`:`<button class="primary" data-watch="${c.id}" data-view="watch">Test in player</button>`}<button data-channel-action="refresh" data-id="${c.id}">Refresh guide</button>${c.playback_mode==="custom"?"":`<button data-channel-action="shuffle" data-id="${c.id}">Reshuffle lineup</button>`}<button data-edit="${c.id}">Edit</button><button class="danger" data-delete="${c.id}">Delete</button></div></article>`}).join(""):`<div class="empty">No channels yet. Add a local folder or connect Plex in Media Sources, then create your first channel.</div>`}
+function renderChannels(){const box=$("#channel-list");box.innerHTML=state.channels.length?state.channels.map(c=>{const logo=state.assets.find(a=>a.id===c.logo_asset_id),live=state.now_playing?.[c.id],finished=Date.parse(c.air_until)<=Date.now(),mode={custom:"Maximum customization",ordered:"In order",shuffle:"Shuffled",shuffle_in_order:"Shuffle shows · episodes in order",mixed_rotation:"Shows + movies in release order",franchise_rotation:"Franchise shuffle · finish each series",marathon:"Series marathon",franchise:"Smart franchise timeline"}[c.playback_mode||"ordered"];return `<article class="channel-card" draggable="true" data-channel-card="${c.id}" data-search="${escapeHtml(`${c.name} ${c.number}`.toLowerCase())}">${logo?`<img class="channel-logo-small" src="/user-assets/${encodeURIComponent(logo.filename)}" alt="">`:""}<span class="drag-handle">⋮⋮</span><span class="channel-number">CH ${escapeHtml(c.number)} · ${finished?"OFFLINE":"LIVE"}</span><h3>${escapeHtml(c.name)}</h3><p class="meta">${finished?"Lineup finished":live?`Now playing: ${escapeHtml(live.title)}`:`${c.items.length} titles in rotation`} · ${mode}</p><div class="actions">${finished?`<button class="primary" data-channel-action="reair" data-id="${c.id}">Put back on TV</button>`:`<button class="primary" data-watch="${c.id}" data-view="watch">Test in player</button>`}<button data-channel-action="refresh" data-id="${c.id}">Refresh guide</button>${c.playback_mode==="custom"?"":`<button data-channel-action="shuffle" data-id="${c.id}">Reshuffle lineup</button>`}<button data-edit="${c.id}">Edit</button><button class="danger" data-delete="${c.id}">Delete</button></div></article>`}).join(""):`<div class="empty">No channels yet. Add a local folder or connect Plex in Media Sources, then create your first channel.</div>`}
 function builderIsOpen(){return $("#channel-builder").classList.contains("active")}
 function showView(view) {
   const building = view === "channel-builder";
@@ -183,11 +183,15 @@ function updateMediaSelection() {
     input.checked = Boolean(choice && choice.items.every(item=>selected.has(mediaIdentity(item))));
   });
 }
-function renderLineup(choices) {
+function renderLineup(choices, keepLimit = false) {
+  if (!keepLimit) lineupDisplayLimit = 200;
   displayedLineup = choices;
   const list = $("#selected-media-list");
   const position = list.scrollTop;
-  list.innerHTML = choices.map((choice, index) => {
+  const query = mediaSearchText($("#lineup-search").value).trim();
+  const matches = choices.map((choice, index) => ({choice, index})).filter(({choice}) =>
+    mediaSearchText([choice.title, choice.episodeLabel, choice.year].filter(Boolean).join(" ")).includes(query));
+  list.innerHTML = matches.slice(0, lineupDisplayLimit).map(({choice, index}) => {
     const title = escapeHtml(choice.title);
     const format = choice.type === "show"
       ? [`${choice.items.length} ${choice.items.length === 1 ? "episode" : "episodes"}`, choice.episodeLabel].filter(Boolean).join(" · ")
@@ -204,7 +208,16 @@ function renderLineup(choices) {
       </div>
     </article>`;
   }).join("");
-  filterLineup();
+  const shown = Math.min(lineupDisplayLimit, matches.length);
+  $("#lineup-count").textContent = `${matches.length.toLocaleString()} playback cards${shown < matches.length ? ` · showing ${shown.toLocaleString()}` : ""}`;
+  const more = $("#lineup-more");
+  more.hidden = shown >= matches.length;
+  more.textContent = `Show next ${Math.min(200, matches.length - shown).toLocaleString()}`;
+  const empty = $("#lineup-empty");
+  empty.hidden = matches.length > 0;
+  empty.textContent = choices.length ? "No titles in your lineup match that search." : "Go back to choose movies or shows for this channel.";
+  $("#clear-media").disabled = choices.length === 0;
+  $("#preview-lineup").disabled = choices.length === 0;
   list.scrollTop = position;
 }
 function fetchLineupPlan(items) {
@@ -218,7 +231,10 @@ async function refreshLineup(choices = [...selectedLineup.values()]) {
   const list = $("#selected-media-list");
   const next = $("#builder-next");
   const status = $("#lineup-edit-status");
-  const automatic = ["franchise", "mixed_rotation", "shuffle_in_order", "shuffle"].includes($("#playback-mode").value) && choices.length > 0;
+  const automatic = ["franchise", "franchise_rotation", "mixed_rotation", "shuffle_in_order", "shuffle"].includes($("#playback-mode").value) && choices.length > 0;
+  const groupsReady = $("#playback-mode").value !== "franchise_rotation" || choices.every(choice => choice.items.every(item => String(item.franchise_group || "").trim()));
+  const more = $("#lineup-more");
+  if (more) more.disabled = automatic;
   list.inert = next.disabled = automatic;
   if (!automatic) {
     status.textContent = "";
@@ -245,7 +261,7 @@ async function refreshLineup(choices = [...selectedLineup.values()]) {
         ? [episodeLabel(items[0]), ...(items.length > 1 ? [episodeLabel(items.at(-1))] : [])].join("–")
         : choice.episodeLabel,
     })));
-    status.textContent = "Playback order updated. The saved guide uses this same order.";
+    status.textContent = groupsReady ? "Playback order updated. The saved guide uses this same order." : "Review franchise groups before continuing. The preview uses suggested groups.";
     ready = true;
   } catch (error) {
     if (request !== lineupOrderRequest || builderStep !== 2 || !builderIsOpen()) return;
@@ -254,24 +270,14 @@ async function refreshLineup(choices = [...selectedLineup.values()]) {
   } finally {
     if (request === lineupOrderRequest && builderStep === 2 && builderIsOpen()) {
       list.inert = false;
-      next.disabled = !ready;
+      next.disabled = !ready || !groupsReady;
+      if (more) more.disabled = false;
     }
   }
 }
 function filterLineup() {
-  const query = mediaSearchText($("#lineup-search").value).trim();
-  const cards = [...$("#selected-media-list").children];
-  let visible = 0;
-  for (const card of cards) {
-    card.hidden = !mediaSearchText(card.querySelector(".lineup-title").textContent).includes(query);
-    if (!card.hidden) visible++;
-  }
-  $("#lineup-count").textContent = query ? `${visible.toLocaleString()} of ${cards.length.toLocaleString()} titles` : `${cards.length.toLocaleString()} titles`;
-  const empty = $("#lineup-empty");
-  empty.hidden = visible > 0;
-  empty.textContent = cards.length ? "No titles in your lineup match that search." : "Go back to choose movies or shows for this channel.";
-  $("#clear-media").disabled = cards.length === 0;
-  $("#preview-lineup").disabled = cards.length === 0;
+  $("#selected-media-list").scrollTop = 0;
+  renderLineup(displayedLineup);
 }
 async function diagnosePlayback(channelId) {
   const generation = previewGeneration;
@@ -966,20 +972,24 @@ const presetDescriptions = {
   ordered: "Plays the selected titles in the order shown in your lineup.",
   shuffle: "Mixes every individual episode and movie.",
   shuffle_in_order: "Rotates between shows while advancing each show’s episodes in order.",
-  mixed_rotation: "Variety rotation: one episode per available show, in season/episode order, with shuffled movies spread between episodes throughout the lineup. Starts with the earliest selected regular episode, normally S1E1. Use Smart chronological marathon for franchise timelines instead.",
+  mixed_rotation: "Variety rotation: one episode per available show, in season/episode order. Movies keep their original release order while their insertion points are mixed between episodes throughout the lineup. Tied or missing movie dates keep selection order. Starts with the earliest selected regular episode, normally S1E1.",
+  franchise_rotation: "Shuffles between franchise groups. Within each group, finish the earlier TV series before starting the next one; episodes stay in order and movies follow release dates. Click Review franchise groups to confirm or change suggestions. This uses release chronology, not guessed story chronology.",
   marathon: "Plays each show’s selected episodes together, then advances to the next title in your lineup.",
   franchise: "Chronological marathon, not a variety shuffle. Original release order follows movie premieres and episode air dates. Story order uses known timelines and can play a complete show together. Use Shuffle shows in order + mix movies for a variety channel. Moving a card switches to selection order.",
 };
 function updatePresetDescription() {
   const mode = $("#playback-mode").value;
   $("#franchise-order-field").hidden = mode !== "franchise";
-  $("#preview-lineup").hidden = !["franchise", "mixed_rotation", "shuffle_in_order", "shuffle"].includes(mode);
+  $("#review-franchise-groups").hidden = mode !== "franchise_rotation";
+  $("#preview-lineup").hidden = !["franchise", "franchise_rotation", "mixed_rotation", "shuffle_in_order", "shuffle"].includes(mode);
   $("#preview-lineup").textContent = mode === "franchise" ? "Preview timeline" : "Preview playback";
   const description = presetDescriptions[mode] || "";
   const existing = state.channels.find(channel => channel.id === $("#channel-id").value);
   const notice = restorePresetOnSave ? "Saving starts this lineup from its beginning."
     : mode === "franchise" && existing?.playback_mode === "franchise" && (existing.franchise_timeline_version || 1) < 2
-      ? "Restore the preset on save to apply this timeline to your existing channel." : "";
+      ? "Restore the preset on save to apply this timeline to your existing channel."
+      : mode === "mixed_rotation" && existing?.playback_mode === "mixed_rotation" && (existing.mixed_rotation_version || 1) < 2
+        ? "This existing channel keeps its previous movie shuffle. Restore the preset on save to use movie release order." : "";
   $("#preset-description").textContent = [description, notice].filter(Boolean).join(" ");
 }
 $("#playback-mode").addEventListener("change", () => {
@@ -1287,6 +1297,58 @@ $("#media-list").addEventListener("error", event => {
 }, true);
 const lineupList = $("#selected-media-list");
 $("#lineup-search").addEventListener("input", filterLineup);
+$("#lineup-more").onclick = () => { lineupDisplayLimit += 200; renderLineup(displayedLineup, true); };
+let franchiseGroupChoices = [], franchiseGroupRequest = 0;
+$("#review-franchise-groups").onclick = async () => {
+  const request = ++franchiseGroupRequest;
+  const dialog = $("#franchise-groups-dialog"), rows = $("#franchise-groups-items"), status = $("#franchise-groups-status");
+  const apply = $("#apply-franchise-groups");
+  rows.replaceChildren();
+  $("#franchise-groups-search").value = "";
+  status.textContent = "Preparing suggested groups…";
+  apply.disabled = true;
+  dialog.showModal();
+  franchiseGroupChoices = buildMediaChoices([...selectedLineup.values()].flatMap(choice => choice.items), "");
+  try {
+    const preview = await fetchLineupPlan(franchiseGroupChoices.flatMap(choice => choice.items));
+    if (request !== franchiseGroupRequest || !dialog.open) return;
+    const groups = new Map(preview.groups.map(entry => [entry.position, entry.group]));
+    let position = 0;
+    rows.innerHTML = franchiseGroupChoices.map((choice, index) => {
+      const group = groups.get(position) || choice.title;
+      position += choice.items.length;
+      return `<label class="franchise-group-row"><span><b>${escapeHtml(choice.title)}</b><small>${escapeHtml([choice.type, choice.year].filter(Boolean).join(" · "))}</small></span><span>Franchise group<input data-franchise-choice="${index}" list="franchise-group-names" value="${escapeHtml(group)}" required maxlength="120" aria-label="Franchise group for ${escapeHtml(choice.title)}"></span></label>`;
+    }).join("");
+    $("#franchise-group-names").innerHTML = [...new Set([...groups.values()])].map(group => `<option value="${escapeHtml(group)}"></option>`).join("");
+    status.textContent = `${franchiseGroupChoices.length.toLocaleString()} selected titles. Confirm the groups before continuing.`;
+    apply.disabled = false;
+  } catch (error) {
+    if (request === franchiseGroupRequest && dialog.open) status.textContent = error.message;
+  }
+};
+$("#cancel-franchise-groups").onclick = () => $("#franchise-groups-dialog").close();
+$("#franchise-groups-dialog").addEventListener("close", () => ++franchiseGroupRequest);
+$("#franchise-groups-search").addEventListener("input", event => {
+  const query = mediaSearchText(event.target.value).trim();
+  for (const row of $("#franchise-groups-items").children) {
+    row.hidden = !mediaSearchText(row.textContent + " " + row.querySelector("input").value).includes(query);
+  }
+});
+$("#franchise-groups-form").onsubmit = event => {
+  event.preventDefault();
+  const inputs = [...$("#franchise-groups-items").querySelectorAll("[data-franchise-choice]")];
+  if (inputs.length !== franchiseGroupChoices.length || inputs.some(input => !input.value.trim())) return;
+  const choices = inputs.map(input => {
+    const choice = franchiseGroupChoices[Number(input.dataset.franchiseChoice)];
+    return {...choice, items:choice.items.map(item => ({...item, franchise_group:input.value.trim()}))};
+  });
+  selectedLineup.clear();
+  for (const choice of choices) selectedLineup.set(choice.key, choice);
+  restorePresetOnSave = Boolean($("#channel-id").value);
+  $("#franchise-groups-dialog").close();
+  updatePresetDescription();
+  updateMediaSelection();
+};
 let lineupPreviewRequest = 0;
 $("#preview-lineup").onclick = async () => {
   const request = ++lineupPreviewRequest;
@@ -1306,7 +1368,7 @@ $("#preview-lineup").onclick = async () => {
       const title = document.createElement("b");
       title.textContent = item.title;
       const details = document.createElement("small");
-      details.textContent = [item.type === "episode" ? "Episode" : item.type === "movie" ? "Movie" : "Video", item.date || (chronological ? "Release date unavailable" : "")].filter(Boolean).join(" · ");
+      details.textContent = [item.group, item.type === "episode" ? "Episode" : item.type === "movie" ? "Movie" : "Video", item.date || (chronological ? "Release date unavailable" : "")].filter(Boolean).join(" · ");
       row.append(title, details);
       entries.append(row);
     }
@@ -1330,14 +1392,14 @@ function moveSelectedTitle(from, to, direction = "") {
   lineupReordered = true;
   restorePresetOnSave = false;
   const preset = $("#playback-mode");
-  const automatic = ["franchise", "mixed_rotation", "shuffle", "shuffle_in_order"].includes(preset.value);
+  const automatic = ["franchise", "franchise_rotation", "mixed_rotation", "shuffle", "shuffle_in_order"].includes(preset.value);
   if (automatic) {
     preset.value = preset.value === "franchise" ? "custom" : "ordered";
     toast("Playback now follows your arranged order.");
   }
   updatePresetDescription();
   updateMediaSelection();
-  const row = lineupList.children[to];
+  const row = lineupList.querySelector(`[data-lineup-index="${to}"]`);
   const control = direction === "position" ? row?.querySelector("[data-lineup-position]")
     : direction && row?.querySelector(`[data-lineup-move="${direction}"]:not(:disabled)`);
   (control || row?.querySelector("button:not(:disabled)"))?.focus({preventScroll:true});
