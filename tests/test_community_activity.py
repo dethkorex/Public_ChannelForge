@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from community_activity import ActivityCounts
+from diagnostic_metrics import ActivityCounts
 from tests.creator_fixture import app
 
 

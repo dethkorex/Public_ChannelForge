@@ -50,7 +50,7 @@ from linux_runtime import (
 from collections import deque
 from release_metadata import read_latest_release, version_tuple
 import studio_branding
-from community_activity import ActivityCounts
+from diagnostic_metrics import ActivityCounts
 from windows_distribution import clean_windows_update_cache, published_hash, relay_process_job, verified_windows_setup, windows_setup_asset, windows_update_cache
 
 APP_NAME = "Public_ChannelForge"
