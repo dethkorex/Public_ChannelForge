@@ -3482,12 +3482,16 @@ public class MainActivity extends Activity {
                         && (!thumbnail || item.backdrop.isEmpty()) || !getLocalVisibleRect(visible)) return;
                 requested = true;
                 String art = thumbnail && !item.backdrop.isEmpty() ? item.backdrop : item.poster;
+                // Cassette windows are only about 100 physical pixels wide.
+                // Older Studios already support this small rendition too.
+                if (thumbnail && art.contains("/api/plex/image?")) art = art.replace("size=backdrop", "size=mini");
+                final String artworkAddress = art;
                 Bitmap cached = posters.get(art);
                 if (cached != null) {
                     post(() -> { if (isAttachedToWindow()) setImageBitmap(cached); });
                 } else {
                     movieCoverLoader.execute(() -> {
-                        Bitmap loaded = posterBitmap(art);
+                        Bitmap loaded = posterBitmap(artworkAddress);
                         updatePoster(loaded == null ? moviePoster(item) : loaded, this);
                     });
                 }
