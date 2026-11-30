@@ -29,7 +29,7 @@ sub itemChanged()
           current = program.title
           currentTime = localProgramTime(program.start_epoch_ms)
           progress = (now - program.start_epoch_ms / 1000#) / ((program.stop_epoch_ms - program.start_epoch_ms) / 1000#)
-          for each address in [program.backdrop_url, program.series_poster_url, program.poster_url]
+          for each address in [program.thumbnail_url, program.backdrop_url, program.series_poster_url, program.poster_url]
             if address <> invalid and address <> "" then art = address : exit for
           end for
         end if
@@ -42,7 +42,8 @@ sub itemChanged()
   m.top.findNode("now").font.size = 21
   m.top.findNode("nowTime").text = currentTime
   m.top.findNode("nowTime").font.size = 19
-  m.top.findNode("logo").uri = art
+  if art <> invalid and Instr(1, art, "/api/plex/image?") > 0 then art = art.Replace("size=backdrop", "size=poster")
+  if m.top.findNode("logo").uri <> art then m.top.findNode("logo").uri = art
   m.top.findNode("progress").width = 176 * progress
   fields = ["next", "later", "laterTwo", "laterThree", "laterFour", "laterFive", "laterSix"]
   for index = 0 to 6

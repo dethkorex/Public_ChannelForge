@@ -66,6 +66,7 @@ http {{
     scgi_temp_path scgi_temp;
     {tls}
     proxy_cache_path segments keys_zone=media:8m max_size=512m inactive=10m use_temp_path=off;
+    proxy_cache_path artwork keys_zone=artwork:4m max_size=128m inactive=24h use_temp_path=off;
     map $uri $relay_slot {{
         default "";
         "~^({STUDIO_PATH})/" $1;
@@ -74,6 +75,10 @@ http {{
     map $upstream_http_content_type $wrong_segment_type {{
         default 1;
         ~^video/mp2t 0;
+    }}
+    map $upstream_http_content_type $wrong_artwork_type {{
+        default 1;
+        ~^image/ 0;
     }}
     server {{
         {default_listeners}
@@ -136,6 +141,23 @@ def studio_locations(index: int, prefix: str, origin: str | None) -> str:
                       "            sub_filter_once off;\n"
                       f"            sub_filter 'https://{origin}/' 'https://$server_name/';" if origin else "")
     return rf"""
+        location ~ "^{prefix}/(api/(plex|local)/image|api/public/(program|movie)-art|user-assets/[^/]+)$" {{
+            if ($request_method !~ ^(GET|HEAD)$) {{ return 405; }}
+            proxy_set_header Host {origin or '$server_name'};
+            proxy_set_header Connection "";
+            {upstream_tls}
+            proxy_pass {upstream};
+            proxy_cache artwork;
+            proxy_cache_key "$server_name|$request_uri";
+            proxy_cache_lock on;
+            proxy_cache_lock_timeout 18s;
+            proxy_cache_lock_age 18s;
+            proxy_cache_valid 200 5m;
+            proxy_no_cache $wrong_artwork_type;
+            add_header X-ChannelForge-Relay vps always;
+            add_header X-ChannelForge-Cache $upstream_cache_status always;
+        }}
+
         location ~ "^{prefix}/ffmpeg-stream/[a-f0-9]{{20}}/segment((economy|balanced|hd)_)?[0-9]+\.ts$" {{
             if ($request_method !~ ^(GET|HEAD)$) {{ return 405; }}
             proxy_set_header Host {origin or '$server_name'};

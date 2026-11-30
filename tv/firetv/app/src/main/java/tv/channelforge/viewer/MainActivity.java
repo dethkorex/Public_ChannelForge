@@ -37,6 +37,7 @@ import android.util.LruCache;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.*;
 import androidx.media3.common.AudioAttributes;
@@ -253,6 +254,8 @@ public class MainActivity extends Activity {
     private final Set<String> staleGuides = new HashSet<>();
     private final Set<String> unreachableStudios = new HashSet<>();
     private GuideCache guideCache;
+    private String lastGuideFocusTag = "";
+    private ArtworkStore artworkStore;
     private final ExecutorService posterLoader = Executors.newFixedThreadPool(3);
     private final ConcurrentHashMap<String, FutureTask<Bitmap>> artworkPending = new ConcurrentHashMap<>();
     private final ExecutorService movieCatalogLoader = Executors.newSingleThreadExecutor();
@@ -363,7 +366,12 @@ public class MainActivity extends Activity {
             getWindow().getDecorView().setSystemUiVisibility(5894);
         }
         guideCache = new GuideCache(getFilesDir());
+        artworkStore = new ArtworkStore(getCacheDir());
         buildUi();
+        getWindow().getDecorView().getViewTreeObserver().addOnGlobalFocusChangeListener((oldFocus,newFocus) -> {
+            if (newFocus != null && newFocus.getTag() instanceof String
+                    && ((String)newFocus.getTag()).startsWith("compact-")) lastGuideFocusTag = (String)newFocus.getTag();
+        });
         registerUpdateResult();
         loadDirectory();
         guide.postDelayed(directoryRefresh, DIRECTORY_REFRESH_MS);
@@ -1596,6 +1604,7 @@ public class MainActivity extends Activity {
 
     private void renderHomeContent() {
         if (homeLiveContent == null || homeCinemaContent == null) return;
+        FocusBookmark bookmark = new FocusBookmark(homeLiveContent);
         long now = System.currentTimeMillis();
         int cardsOnNow = phonePortrait ? 3 : tvTheme ? 5 : 4;
         List<Channel> shelf = channels.subList(0, Math.min(cardsOnNow, channels.size()));
@@ -1648,6 +1657,7 @@ public class MainActivity extends Activity {
         }
         if (homeCinemaContent.getChildCount() == 0) paintHomeCinema();
         renderHomePersonal();
+        bookmark.restore();
     }
 
     private void renderHomePersonal() {
@@ -1715,7 +1725,8 @@ public class MainActivity extends Activity {
         int minimumHeight = tvTheme ? Math.max(144, Math.min(220, displayHeight * 35 / 100))
                 : phonePortrait ? 126 : phoneLayout ? 114 : 142;
         hero.setMinimumHeight(dp(minimumHeight));
-        String art = channel == null ? "" : channelArtwork(channel, program);
+        String art = program != null && !program.optString("backdrop_url").isEmpty()
+                ? program.optString("backdrop_url") : channel == null ? "" : channelArtwork(channel, program);
         if (!art.isEmpty()) {
             ImageView artwork = new ImageView(this);
             artwork.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -1723,7 +1734,7 @@ public class MainActivity extends Activity {
             int width = getResources().getConfiguration().screenWidthDp;
             hero.addView(artwork, new FrameLayout.LayoutParams(phonePortrait ? -1
                     : dp(tvTheme ? width * 64 / 100 : width / 2), -1, Gravity.END));
-            posterLoader.execute(() -> loadPoster(art, artwork));
+            posterLoader.execute(() -> updatePoster(posterBitmap(art, true), artwork));
         }
         View shade = new View(this);
         shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, tvTheme
@@ -1783,6 +1794,7 @@ public class MainActivity extends Activity {
 
     private View homeProgramCard(Channel channel, JSONObject program, long now) {
         LinearLayout card = new LinearLayout(this);
+        card.setTag("home-channel:" + channel.url);
         card.setGravity(Gravity.CENTER_VERTICAL);
         int width = tvTheme ? Math.max(130, (tvShelfWidth() - 40) / 5) : 202;
         LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(phonePortrait ? -1 : dp(width),
@@ -1839,7 +1851,7 @@ public class MainActivity extends Activity {
 
     private String channelArtwork(Channel channel, JSONObject program) {
         if (program != null) {
-            for (String key : new String[]{"backdrop_url", "series_poster_url", "poster_url"}) {
+            for (String key : new String[]{"thumbnail_url", "backdrop_url", "series_poster_url", "poster_url"}) {
                 String address = program.optString(key);
                 if (!address.isEmpty()) return address;
             }
@@ -1848,6 +1860,7 @@ public class MainActivity extends Activity {
     }
 
     private void paintHomeCinema() {
+        FocusBookmark bookmark = new FocusBookmark(homeCinemaContent);
         homeCinemaContent.removeAllViews();
         boolean recent = !homeCinemaMovies.isEmpty();
         for (VaultItem item : homeCinemaMovies) recent &= item.addedAt > 0;
@@ -1861,6 +1874,7 @@ public class MainActivity extends Activity {
                 : phonePortrait ? Math.max(120, (available - 7) / 2) : Math.max(122, (available - 35) / 6);
         for (VaultItem item : homeCinemaMovies) {
             FrameLayout card = new FrameLayout(this);
+            card.setTag("home-movie:" + item.url);
             card.setFocusable(true);
             card.setClipToOutline(true);
             card.setBackground(surface(new int[]{color("#332343"), color("#141828")}, color("#D7A967"), 1, 7));
@@ -1908,8 +1922,8 @@ public class MainActivity extends Activity {
             size.setMarginEnd(dp(7));
             row.addView(card, size);
             if (!item.poster.isEmpty() || !item.fullPoster.isEmpty() || !item.backdrop.isEmpty()) movieCoverLoader.execute(() -> {
-                Bitmap backdrop = posterBitmap(item.backdrop, true);
-                Bitmap cover = backdrop == null ? posterBitmap(item.fullPoster, true) : backdrop;
+                Bitmap backdrop = posterBitmap(item.backdrop);
+                Bitmap cover = backdrop == null ? posterBitmap(item.fullPoster) : backdrop;
                 Bitmap image = cover == null ? moviePoster(item) : cover;
                 if (image != null) runOnUiThread(() -> {
                     if (poster.getParent() == card) {
@@ -1923,6 +1937,7 @@ public class MainActivity extends Activity {
         }
         if (row.getChildCount() > 0) addHorizontalStrip(homeCinemaContent, row);
         if (!tvTheme) guideControl(homeCinemaContent, "BROWSE MOVIES", "home-cinema", () -> openPage(Page.CINEMA), null);
+        bookmark.restore();
     }
 
     private View navigationGlyph(Page page, boolean purple) {
@@ -2389,6 +2404,7 @@ public class MainActivity extends Activity {
             return;
         }
         View focused = getCurrentFocus();
+        FocusBookmark bookmark = new FocusBookmark(liveRail);
         Object previousFocus = focused == null ? null : focused.getTag();
         liveRail.removeAllViews();
         updateStudioStatus(creator);
@@ -2427,6 +2443,7 @@ public class MainActivity extends Activity {
             return;
         }
         renderCompactChannels(previousFocus);
+        bookmark.restore();
     }
 
     private void renderPhoneGuideControls() {
@@ -2487,17 +2504,18 @@ public class MainActivity extends Activity {
             row.setBackground(tvTheme ? tvSurface(false) : phonePanel(false, 8));
             String art = channelArtwork(channel, current);
             if (!art.isEmpty() || tvTheme) {
-                ImageView artwork = new ImageView(this);
+                ImageView artwork = visibleArtwork(art);
                 artwork.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 artwork.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 artwork.setBackground(tvTheme ? tvSurface(false) : phonePanel(false, 7));
                 artwork.setClipToOutline(true);
                 row.addView(artwork, new LinearLayout.LayoutParams(dp(phoneLayout ? 64 : 76), dp(phoneLayout || tvTheme ? 34 : 38)));
-                if (!art.isEmpty()) posterLoader.execute(() -> loadPoster(art, artwork));
+
             }
             addCompactCell(row, "CH " + displayNumber(channel, index) + guideRatingLabel(channel), channel.name, 1.2f);
             boolean saved = isFavorite(channel);
             TextView star = navigationButton(saved ? "★" : "☆");
+            star.setTag("compact-favorite:" + channel.url);
             star.setContentDescription("Favorite " + channel.name);
             star.setOnClickListener(view -> toggleFavorite(channel, star));
             if (tvTheme) {
@@ -2517,12 +2535,35 @@ public class MainActivity extends Activity {
                 }
                 if (focused) { playMenuSound(); showProgram(channel); }
             });
-            addGuideProgram(row, channel, current, guideOffset == 0, moment);
+            addGuideProgram(row, channel, current, guideOffset == 0, moment, 0);
             for (int slot = 0; slot < upcomingSlots; slot++) {
-                addGuideProgram(row, channel, slot < next.size() ? next.get(slot) : null, false, moment);
+                addGuideProgram(row, channel, slot < next.size() ? next.get(slot) : null, false, moment, slot + 1);
             }
             schedule.addView(row);
             addGap(schedule, tvTheme ? 2 : 3);
+        }
+        if (tvTheme) linkGuideRows(schedule);
+    }
+
+    private void linkGuideRows(LinearLayout schedule) {
+        List<List<View>> rows = new ArrayList<>();
+        for (int index = 0; index < schedule.getChildCount(); index++) {
+            View row = schedule.getChildAt(index);
+            ArrayList<View> buttons = row.getFocusables(View.FOCUS_FORWARD);
+            if (buttons.isEmpty()) continue;
+            for (View button : buttons) if (button.getId() == View.NO_ID) button.setId(View.generateViewId());
+            rows.add(buttons);
+        }
+        for (int index = 0; index < rows.size(); index++) {
+            List<View> row = rows.get(index);
+            for (int column = 0; column < row.size(); column++) {
+                View button = row.get(column);
+                button.setNextFocusLeftId(column == 0 ? navButtons.get(Page.LIVE).getId() : row.get(column-1).getId());
+                button.setNextFocusRightId(row.get(Math.min(column+1,row.size()-1)).getId());
+                if (index > 0) button.setNextFocusUpId(rows.get(index-1).get(Math.min(column,rows.get(index-1).size()-1)).getId());
+                if (index+1 < rows.size()) button.setNextFocusDownId(rows.get(index+1).get(Math.min(column,rows.get(index+1).size()-1)).getId());
+                else button.setNextFocusDownId(button.getId());
+            }
         }
     }
 
@@ -2562,7 +2603,7 @@ public class MainActivity extends Activity {
         row.addView(cell, new LinearLayout.LayoutParams(0, -2, weight));
     }
 
-    private void addGuideProgram(LinearLayout row, Channel channel, JSONObject program, boolean airing, long moment) {
+    private void addGuideProgram(LinearLayout row, Channel channel, JSONObject program, boolean airing, long moment, int column) {
         LinearLayout cell = new LinearLayout(this);
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setPadding(dp(5), dp(2), dp(4), dp(2));
@@ -2594,9 +2635,12 @@ public class MainActivity extends Activity {
             }
             cell.addView(timing);
             cell.setFocusable(true);
+            cell.setTag("compact-program:" + channel.url + ":" + column);
             cell.setContentDescription(time.isEmpty() ? title : time + " · " + title);
-            cell.setOnFocusChangeListener((view, focused) -> cell.setBackground(focused
-                    ? tvTheme ? tvSurface(true) : phonePanel(false, 5) : null));
+            cell.setOnFocusChangeListener((view, focused) -> {
+                cell.setBackground(focused ? tvTheme ? tvSurface(true) : phonePanel(false, 5) : null);
+                if (focused) showProgram(channel);
+            });
             cell.setOnClickListener(view -> new AlertDialog.Builder(this).setTitle(title)
                     .setMessage(guideTime(guideTimeMillis(program, "start")) + " – " + guideTime(guideTimeMillis(program, "stop")))
                     .setPositiveButton("Watch live", (dialog, which) -> play(channel))
@@ -2688,11 +2732,11 @@ public class MainActivity extends Activity {
             JSONObject scheduled = guideProgramAt(channel, guideTime);
             String art = channelArtwork(channel, scheduled);
             if (!art.isEmpty()) {
-                ImageView logo = new ImageView(this);
+                ImageView logo = visibleArtwork(art);
                 logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 mark.addView(logo, new FrameLayout.LayoutParams(-1, -1));
-                posterLoader.execute(() -> loadPoster(art, logo));
+
             }
             card.addView(mark, new LinearLayout.LayoutParams(dp(60), dp(46)));
             LinearLayout identity = new LinearLayout(this);
@@ -2777,6 +2821,15 @@ public class MainActivity extends Activity {
     }
 
     private void addHorizontalStrip(LinearLayout parent, LinearLayout contents) {
+        if (tvTheme) {
+            ArrayList<View> buttons = contents.getFocusables(View.FOCUS_FORWARD);
+            for (View button : buttons) if (button.getId() == View.NO_ID) button.setId(View.generateViewId());
+            for (int index = 0; index < buttons.size(); index++) {
+                View button = buttons.get(index);
+                button.setNextFocusLeftId(index > 0 ? buttons.get(index-1).getId() : navButtons.get(activePage).getId());
+                button.setNextFocusRightId(buttons.get(Math.min(index+1,buttons.size()-1)).getId());
+            }
+        }
         HorizontalScrollView viewport = new HorizontalScrollView(this);
         viewport.setHorizontalScrollBarEnabled(false);
         viewport.setFillViewport(true);
@@ -3019,7 +3072,7 @@ public class MainActivity extends Activity {
             Set<String> tried = new HashSet<>();
             for (String url : artwork) {
                 if (url.isEmpty() || !tried.add(url)) continue;
-                Bitmap image = posterBitmap(url);
+                Bitmap image = posterBitmap(url, true);
                 if (image == null) continue;
                 runOnUiThread(() -> {
                     if (view.isAttachedToWindow() && artworkKey.equals(view.getTag())) {
@@ -3450,6 +3503,39 @@ public class MainActivity extends Activity {
         row.setBackground(new LayerDrawable(new Drawable[]{texture, border}));
     }
 
+    private final class FocusBookmark {
+        private final View root;
+        private final Object tag;
+        private final List<Integer> path = new ArrayList<>();
+        private final boolean owned;
+        FocusBookmark(View root) {
+            this.root = root;
+            View focus = getCurrentFocus();
+            tag = focus == null ? null : focus.getTag();
+            View cursor = focus;
+            while (cursor != null && cursor != root && cursor.getParent() instanceof ViewGroup) {
+                ViewGroup parent = (ViewGroup) cursor.getParent();
+                path.add(0,parent.indexOfChild(cursor));
+                cursor = parent;
+            }
+            owned = root != null && cursor == root;
+        }
+        void restore() {
+            if (!tvTheme || !owned || root == null || !root.isAttachedToWindow()) return;
+            View target = tag instanceof String ? root.findViewWithTag(tag) : null;
+            if (target == null) {
+                target = root;
+                for (int index : path) {
+                    if (!(target instanceof ViewGroup)) { target = null; break; }
+                    ViewGroup group = (ViewGroup) target;
+                    if (index >= group.getChildCount()) { target = null; break; }
+                    target = group.getChildAt(index);
+                }
+            }
+            if (target != null && target.isFocusable() && target.getVisibility() == View.VISIBLE) target.requestFocus();
+        }
+    }
+
     private void loadPoster(String address, ImageView poster) {
         updatePoster(posterBitmap(address), poster);
     }
@@ -3475,10 +3561,12 @@ public class MainActivity extends Activity {
 
     private Bitmap posterBitmap(String address, boolean fullArtwork) {
         if (address.isEmpty()) return null;
+        address = sizedArtwork(address, fullArtwork);
+        final String downloadAddress = address;
         String cacheKey = fullArtwork ? "full\n" + address : address;
         Bitmap cached = posters.get(cacheKey);
         if (cached != null) return cached;
-        FutureTask<Bitmap> download = new FutureTask<>(() -> downloadArtwork(address, cacheKey, fullArtwork));
+        FutureTask<Bitmap> download = new FutureTask<>(() -> downloadArtwork(downloadAddress, cacheKey, fullArtwork));
         FutureTask<Bitmap> existing = artworkPending.putIfAbsent(cacheKey, download);
         try {
             if (existing != null) return existing.get();
@@ -3501,34 +3589,77 @@ public class MainActivity extends Activity {
         try {
             URL url = new URL(address);
             if (!"https".equals(url.getProtocol())) return null;
-            connection = (HttpURLConnection) url.openConnection();
-            connection.setConnectTimeout(5000);
-            connection.setReadTimeout(6500);
-            connection.setRequestProperty("User-Agent", "ChannelForge-TV/" + BuildConfig.VERSION_NAME);
-            connection.setRequestProperty("Accept", "image/jpeg, image/png, image/webp, image/*");
-            BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inSampleSize = 2;
-            try (BufferedInputStream input = new BufferedInputStream(connection.getInputStream())) {
-                if (fullArtwork) {
-                    input.mark(512 * 1024);
-                    BitmapFactory.Options bounds = new BitmapFactory.Options();
-                    bounds.inJustDecodeBounds = true;
-                    BitmapFactory.decodeStream(input, null, bounds);
-                    input.reset();
-                    int longestEdge = Math.max(bounds.outWidth, bounds.outHeight);
-                    if (longestEdge <= 0) return null;
-                    options.inSampleSize = 1;
-                    while (longestEdge / options.inSampleSize > 960) options.inSampleSize *= 2;
-                }
-                Bitmap image = BitmapFactory.decodeStream(input, null, options);
-                if (image != null) posters.put(cacheKey, image);
-                return image;
+            byte[] data = artworkStore.read(address);
+            boolean downloaded = data == null;
+            if (downloaded) {
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setConnectTimeout(4000);
+                connection.setReadTimeout(5000);
+                connection.setRequestProperty("User-Agent", "ChannelForge-TV/" + BuildConfig.VERSION_NAME);
+                connection.setRequestProperty("Accept", "image/jpeg, image/png, image/webp, image/*");
+                if (connection.getResponseCode() != 200) return null;
+                String type = connection.getContentType();
+                if (type == null || !type.toLowerCase(Locale.US).startsWith("image/")) return null;
+                try (InputStream input = connection.getInputStream()) { data = ArtworkStore.readBounded(input); }
             }
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(data, 0, data.length, bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                if (!downloaded) { artworkStore.remove(address);return downloadArtwork(address,cacheKey,fullArtwork); }
+                return null;
+            }
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = 1;
+            int target = fullArtwork ? 960 : 480;
+            while (Math.max(bounds.outWidth, bounds.outHeight) / options.inSampleSize > target * 2)
+                options.inSampleSize *= 2;
+            Bitmap image = BitmapFactory.decodeByteArray(data, 0, data.length, options);
+            if (image != null) {
+                posters.put(cacheKey, image);
+                if (downloaded) artworkStore.put(address, data);
+            }
+            return image;
         } catch (Exception ignored) {
         } finally {
             if (connection != null) connection.disconnect();
         }
         return null;
+    }
+
+    private String sizedArtwork(String address, boolean fullArtwork) {
+        if (fullArtwork || !address.contains("/api/plex/image?")) return address;
+        Uri uri = Uri.parse(address);
+        String size = uri.getQueryParameter("size");
+        if ("mini".equals(size) || "tile".equals(size) || "poster".equals(size)) return address;
+        Uri.Builder sized = uri.buildUpon().clearQuery();
+        for (String key : uri.getQueryParameterNames()) {
+            if (!"size".equals(key)) for (String value : uri.getQueryParameters(key)) sized.appendQueryParameter(key, value);
+        }
+        return sized.appendQueryParameter("size", "poster").build().toString();
+    }
+
+    private ImageView visibleArtwork(String address) {
+        return new ImageView(this) {
+            private final android.graphics.Rect visible = new android.graphics.Rect();
+            private boolean requested;
+            private int attempts;
+            @Override protected void onDraw(android.graphics.Canvas canvas) {
+                super.onDraw(canvas);
+                if (requested || attempts >= 2 || isDestroyed() || !getLocalVisibleRect(visible)) return;
+                requested = true;
+                attempts++;
+                posterLoader.execute(() -> {
+                    if (!isAttachedToWindow()) return;
+                    Bitmap loaded = posterBitmap(address);
+                    runOnUiThread(() -> {
+                        if (!isAttachedToWindow()) return;
+                        if (loaded != null) setImageBitmap(loaded);
+                        else postDelayed(() -> { requested = false; invalidate(); }, 1500);
+                    });
+                });
+            }
+        };
     }
 
     private void selectUpdate() {
@@ -4403,6 +4534,22 @@ public class MainActivity extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (tvTheme && guideVisible && event.getAction() == KeyEvent.ACTION_DOWN
+                && event.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT && navigationRail.hasFocus()) {
+            for (Map.Entry<Page,TextView> entry : navButtons.entrySet()) if (entry.getValue().isFocused()) {
+                openPage(entry.getKey());
+                View root = activePage == Page.LIVE ? liveRail : activePage == Page.CINEMA ? movieRail : auxiliaryPage;
+                if (root != null) {
+                    View remembered = activePage == Page.LIVE && !lastGuideFocusTag.isEmpty() ? root.findViewWithTag(lastGuideFocusTag) : null;
+                    if (remembered != null && remembered.isShown()) remembered.requestFocus();
+                    else {
+                        ArrayList<View> choices = root.getFocusables(View.FOCUS_FORWARD);
+                        if (!choices.isEmpty()) choices.get(0).requestFocus();
+                    }
+                }
+                return true;
+            }
+        }
         int key = event.getKeyCode();
         boolean select = key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER;
         if (!guideVisible && select && (playbackFailed || consumingRetryKey)) {

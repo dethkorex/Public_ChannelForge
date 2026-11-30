@@ -54,7 +54,7 @@ from windows_distribution import clean_windows_update_cache, published_hash, rel
 
 APP_NAME = "Public_ChannelForge"
 APP_TITLE = "ChannelForge Studio"
-VERSION = "4.6.18"
+VERSION = "4.6.19"
 DISCOVERY_VERSION = VERSION.partition("-")[0]
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8787
@@ -126,6 +126,7 @@ ENCODER_START_LOCKS = tuple(threading.Lock() for _ in range(32))
 NEXT_PROGRAM_SLOT = threading.BoundedSemaphore(1)
 NEXT_SOURCE_SLOTS = threading.BoundedSemaphore(2)
 POSTER_CACHE_LOCKS = tuple(threading.Lock() for _ in range(32))
+POSTER_PRELOAD_SLOTS = threading.BoundedSemaphore(2)
 HLS_PROXY: dict[str, tuple[str, float]] = {}
 HLS_PROXY_CHANNELS: dict[str, str] = {}
 UPDATE_JOBS: dict[str, dict] = {}
@@ -1340,7 +1341,7 @@ def plex_binary(path: str, server_id: str = "", size: str = "") -> tuple[bytes, 
     if not path.startswith("/") or path.startswith("//"):
         raise ValueError("Invalid Plex image path.")
     cache_key = hashlib.sha256(f"{server_id}:{path}".encode()).hexdigest()
-    width = {"mini": 128, "poster": 384, "backdrop": 960}.get(size)
+    width = {"mini": 128, "tile": 320, "poster": 384, "backdrop": 960}.get(size)
     with POSTER_CACHE_LOCKS[int(cache_key[:2], 16) % len(POSTER_CACHE_LOCKS)]:
         thumbnail = POSTER_CACHE_DIR / f"{cache_key}-{width}.jpg"
         if width and thumbnail.is_file():
@@ -2314,14 +2315,18 @@ def write_channel(payload: dict, channel_id: str, item: dict) -> dict:
         atomic_json(CHANNELS_FILE, values)
         generate_exports(values)
         PUBLISH_CHANGED.set()
-        plex_posters = {(str(media.get("thumb", "")), str(media.get("plex_server_id", ""))) for media in item["items"] if media["source"] == "plex" and media.get("thumb")}
-        if plex_posters:
+        plex_posters = list(dict.fromkeys((str(media.get("thumb", "")), str(media.get("plex_server_id", "")))
+                                         for media in item["items"] if media["source"] == "plex" and media.get("thumb")))[:12]
+        if plex_posters and POSTER_PRELOAD_SLOTS.acquire(blocking=False):
             def cache_posters() -> None:
-                for path, server_id in plex_posters:
-                    try:
-                        plex_binary(path, server_id)
-                    except ValueError:
-                        continue
+                try:
+                    for path, server_id in plex_posters:
+                        try:
+                            plex_binary(path, server_id, "poster")
+                        except (OSError, ValueError):
+                            continue
+                finally:
+                    POSTER_PRELOAD_SLOTS.release()
             threading.Thread(target=cache_posters, daemon=True, name="channel-forge-poster-cache").start()
         return item
 
@@ -5245,7 +5250,7 @@ def public_channel_catalog(base: str | None = None, *, extended: bool = False, b
     result = []
     settings = config()
     jellyfin_sources = {row["id"] for row in jellyfin_connections()}
-    def image_url(item: dict, channel: dict, *fields: str) -> str:
+    def image_url(item: dict, channel: dict, *fields: str, size: str = "") -> str:
         item = item.get("next_program", item)
         field = next((field for field in fields if item.get(field)), "")
         if not field:
@@ -5258,7 +5263,7 @@ def public_channel_catalog(base: str | None = None, *, extended: bool = False, b
             query = urllib.parse.urlencode({"channel": channel["id"], "section": media_section, "id": image_path,
                                             "type": "Backdrop" if field in {"art", "series_art"} else "Primary"})
             return f"{base}/api/public/program-art?{query}"
-        size = "backdrop" if field in {"art", "series_art"} else "poster"
+        size = size or ("backdrop" if field in {"art", "series_art"} else "poster")
         return f"{base}/api/plex/image?path={urllib.parse.quote(image_path, safe='')}&server={urllib.parse.quote(str(item.get('plex_server_id', '')), safe='')}&size={size}"
     for channel in channels():
         if not has_guide_programming(channel, moment):
@@ -5324,6 +5329,7 @@ def public_channel_catalog(base: str | None = None, *, extended: bool = False, b
                 "content_rating": str(slot["item"].get("content_rating", "")),
                 "summary": str(slot["item"].get("summary", ""))[:600],
                 "poster_url": image_url(slot["item"], channel, "thumb", "series_thumb", "art"),
+                "thumbnail_url": image_url(slot["item"], channel, "series_art", "art", "series_thumb", "thumb", size="tile"),
                 "series_poster_url": image_url(slot["item"], channel, "series_thumb"),
                 "backdrop_url": image_url(slot["item"], channel, "series_art", "art", "series_thumb", "thumb"),
                 "start": slot["start"].isoformat(), "stop": slot["stop"].isoformat(),

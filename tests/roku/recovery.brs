@@ -256,8 +256,35 @@ sub main()
   verify(not m.liveControls.visible and m.playbackInput.focused, "Idle hides controls and restores remote playback focus")
   showChannelBanner({})
   verify(not m.liveControls.visible, "Later guide updates leave idle controls hidden")
+  shelf = {itemFocused:1, content:fakeShelf(["a","b","c"]), jumpToItem:-1}
+  stableListContent(shelf, fakeShelf(["b","c","a"]), "url")
+  verify(shelf.jumpToItem = 0, "Home refresh keeps the same channel after reordering")
+  shelf.itemFocused = 2
+  stableListContent(shelf, fakeShelf(["new"]), "url")
+  verify(shelf.jumpToItem = 0, "Removed shelf item clamps to an existing selection")
+  m.top = {dialog:invalid, nodes:{favoritesBrowse:focusTarget(false)}, findNode:function(id) : return m.nodes[id] : end function}
+  m.drawer = {visible:false}
+  m.guide = {visible:true}
+  m.favoritesPage = {visible:true}
+  m.sideItems = focusTarget(false)
+  m.favoriteChannels = focusTarget(true)
+  m.favoriteChannels.itemFocused = 1
+  m.favoriteChannels.content = fakeShelf(["a","b","c","d","e","f"])
+  verify(not onKeyEvent("down",true), "Down inside a Favorites grid keeps navigating within its rows")
+  m.favoriteChannels.itemFocused = 4
+  verify(onKeyEvent("down",true) and m.top.nodes.favoritesBrowse.focused, "Only the last Favorites row exits to Browse")
   print "PASS Roku discovery and recovery"
 end sub
+
+function fakeShelf(urls as object) as object
+  rows = []
+  for each address in urls
+    rows.Push({url:address})
+  end for
+  return {rows:rows, GetChildCount:function() : return m.rows.Count() : end function, GetChild:function(index) : if index < 0 or index >= m.rows.Count() then return invalid
+    return m.rows[index]
+  end function}
+end function
 
 function focusTarget(focused as boolean) as object
   return {focused: focused, visible: true, HasFocus: function() : return m.focused : end function, SetFocus: sub(value as boolean) : m.focused = value : end sub}

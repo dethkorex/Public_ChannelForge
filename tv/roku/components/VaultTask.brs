@@ -72,6 +72,7 @@ sub appendMovie(root as object, seen as object, match as object, item as dynamic
   node.AddFields({movieKey: key})
   landscape = ""
   if item.backdrop_url <> invalid then landscape = item.backdrop_url
+  if Instr(1, landscape, "/api/plex/image?") > 0 then landscape = landscape.Replace("size=backdrop", "size=poster")
   node.AddFields({landscapeArtwork: landscape})
   if m.top.recent
     added = false

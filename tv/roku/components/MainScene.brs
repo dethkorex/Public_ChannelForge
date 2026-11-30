@@ -866,7 +866,7 @@ sub updateHomeFeature()
       if resumes.GetChildCount() >= 3 then exit for
     end if
   end for
-  m.homeResumes.content = resumes
+  stableListContent(m.homeResumes, resumes, "url")
   m.homeResumes.visible = resumes.GetChildCount() > 0
   m.homeContinue.visible = m.homeResumes.visible
   m.top.findNode("homeResumeHeading").visible = m.homeResumes.visible
@@ -884,7 +884,9 @@ sub updateHomeFeature()
       display = guideFeature(channel)
       item = previews.CreateChild("ContentNode")
       item.title = channel.title
+      item.url = channel.url
       item.hdPosterUrl = display.artwork
+      if Instr(1, item.hdPosterUrl, "/api/plex/image?") > 0 then item.hdPosterUrl = item.hdPosterUrl.Replace("size=backdrop", "size=poster")
       caption = display.title
       episode = Instr(1, caption, " · ")
       if episode > 1 then caption = Left(caption, episode - 1)
@@ -892,7 +894,7 @@ sub updateHomeFeature()
       item.AddFields({progress: display.fraction})
     end for
   end if
-  m.homeChannels.content = previews
+  stableListContent(m.homeChannels, previews, "url")
   if hasChannel
     channel = root.GetChild(0)
     feature = guideFeature(channel)
@@ -1150,7 +1152,7 @@ sub homeVaultLoaded(event as object)
     hasDates = hasDates and item.hasAddedDate
   end for
   if hasDates then m.top.findNode("homeRewindHeading").text = "Recently Added to Rewind"
-  m.homeMovies.content = content
+  stableListContent(m.homeMovies, content, "movieKey")
 end sub
 sub vaultLoaded(event as object)
   if not currentTask(event, m.vaultTask) then return
@@ -1199,7 +1201,7 @@ sub vaultLoaded(event as object)
         entry.shortDescriptionLine1 = movie.shortDescriptionLine1
       end if
     end for
-    if m.guide.visible and not m.home.visible and (m.libraryPresentation = invalid or m.libraryPresentation.visible) then m.vault.SetFocus(true)
+    if m.guide.visible and not m.home.visible and m.moreMovies.HasFocus() and (m.libraryPresentation = invalid or m.libraryPresentation.visible) then m.vault.SetFocus(true)
   end if
   m.moreMovies.visible = m.vaultTask.nextOffset > 0
   m.moreMovies.text = "MORE MOVIES"
@@ -1314,7 +1316,7 @@ sub playlistLoaded(event as object)
   m.status.text = m.playlistTask.content.GetChildCount().ToStr() + " channels ready"
   if m.catalogTask <> invalid and m.catalogTask.stale then m.status.text += " • Directory incomplete"
   if m.playlistTask.stale then m.status.text = "Studio unavailable. No channels ready."
-  if firstGuide and m.playlistTask.content.GetChildCount() > 0 and m.guide.visible and not m.home.visible and not m.continuePage.visible and not m.vault.HasFocus() and not m.insertMovie.HasFocus() and not m.moreMovies.HasFocus() then m.channels.SetFocus(true)
+  ' Network results never move focus out of a menu/toolbar the viewer is using.
   updateGuideArtwork()
   playLinkedChannel()
 end sub
@@ -1432,12 +1434,13 @@ sub applyGuideSort()
   focusedUrl = ""
   previous = root.GetChild(m.channels.itemFocused)
   if previous <> invalid then focusedUrl = previous.url
-  root.RemoveChildrenIndex(root.GetChildCount(), 0)
-  root.AppendChildren(filtered)
+  replacement = CreateObject("roSGNode", "ContentNode")
+  replacement.AppendChildren(filtered)
   target = 0
-  for index = 0 to root.GetChildCount() - 1
-    if root.GetChild(index).url = focusedUrl then target = index : exit for
+  for index = 0 to replacement.GetChildCount() - 1
+    if replacement.GetChild(index).url = focusedUrl then target = index : exit for
   end for
+  m.channels.content = replacement
   m.channels.jumpToItem = target
   updateGuideArtwork()
 end sub
@@ -2088,7 +2091,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
       return false
     end if
     if key = "left" and m.favoriteChannels.HasFocus() and m.favoriteChannels.itemFocused MOD 3 = 0 then m.sideItems.SetFocus(true) : return true
-    if key = "down" and m.favoriteChannels.HasFocus() then m.top.findNode("favoritesBrowse").SetFocus(true) : return true
+    if key = "down" and m.favoriteChannels.HasFocus() and m.favoriteChannels.content <> invalid and m.favoriteChannels.itemFocused + 3 >= m.favoriteChannels.content.GetChildCount() then m.top.findNode("favoritesBrowse").SetFocus(true) : return true
     if key = "left" and m.top.findNode("favoritesBrowse").HasFocus() then m.sideItems.SetFocus(true) : return true
     if key = "up" and m.top.findNode("favoritesBrowse").HasFocus() and m.favoriteChannels.content <> invalid and m.favoriteChannels.content.GetChildCount() > 0 then m.favoriteChannels.SetFocus(true) : return true
     return false
@@ -2191,7 +2194,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
   end if
   if m.guide.visible and m.continuePage.visible
     if key = "back" then showHome() : return true
-    if key = "up" and m.continueMovies.HasFocus() and m.continueMovies.itemFocused <= 0 then m.homeMenu.SetFocus(true) : return true
+    if key = "up" and m.continueMovies.HasFocus() and m.continueMovies.itemFocused < 3 then m.homeMenu.SetFocus(true) : return true
     if key = "left" and m.top.findNode("continueBrowse").HasFocus() then m.sideItems.SetFocus(true) : return true
     if key = "right" and m.homeMenu.HasFocus() then m.updates.SetFocus(true) : return true
     if key = "left" and m.updates.HasFocus() then m.homeMenu.SetFocus(true) : return true
@@ -2348,6 +2351,26 @@ function viewerDialog() as object
   buttons.focusedTextFont = messageFont
   return dialog
 end function
+sub stableListContent(list as object, content as object, key as string)
+  position = list.itemFocused
+  if position = invalid or position < 0 then position = 0
+  identity = ""
+  if list.content <> invalid
+    previous = list.content.GetChild(position)
+    if previous <> invalid and previous[key] <> invalid then identity = previous[key]
+  end if
+  target = position
+  if identity <> ""
+    for index = 0 to content.GetChildCount() - 1
+      candidate = content.GetChild(index)
+      if candidate[key] = identity then target = index : exit for
+    end for
+  end if
+  if target >= content.GetChildCount() then target = content.GetChildCount() - 1
+  list.content = content
+  if target >= 0 then list.jumpToItem = target
+end sub
+
 sub focusPageContent()
   if m.home.visible
     if m.homeWatch.visible then m.homeWatch.SetFocus(true) else m.homeLive.SetFocus(true)

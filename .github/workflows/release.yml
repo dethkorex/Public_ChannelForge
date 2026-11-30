@@ -134,6 +134,11 @@ jobs:
           gradle-version: "8.9"
       - name: Build Fire TV viewer
         run: gradle -p tv/firetv :app:assembleRelease :app:lintRelease
+      - name: Verify bounded persistent artwork cache
+        run: |
+          mkdir -p artwork-test
+          javac -d artwork-test tv/firetv/app/src/main/java/tv/channelforge/viewer/ArtworkStore.java tests/java/ArtworkStoreTest.java
+          java -cp artwork-test tv.channelforge.viewer.ArtworkStoreTest
       - name: Sign and verify the Fire TV APK
         env:
           CHANNELFORGE_TV_SIGNING: ${{ secrets.CHANNELFORGE_TV_SIGNING }}

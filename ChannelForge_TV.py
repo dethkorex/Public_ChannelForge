@@ -18,7 +18,7 @@ import threading
 import urllib.parse
 import urllib.request
 import uuid
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from pathlib import Path
 
 from linux_runtime import (
@@ -28,7 +28,7 @@ from linux_runtime import (
 from release_metadata import read_latest_release, version_tuple
 from windows_distribution import clean_windows_update_cache, published_hash, verified_download, verified_windows_setup, windows_setup_asset, windows_update_cache
 
-VERSION = "4.6.18"
+VERSION = "4.6.19"
 VERSION_LABEL = f"Alpha Version {VERSION.removesuffix('.0')}"
 DIRECTORY = "https://channelforge-vps.tailb58ce4.ts.net/directory/v1/catalog"
 DIRECTORY_FALLBACK = "https://raw.githubusercontent.com/dethkorex/Public_ChannelForge/main/directory/catalog.json"
@@ -85,6 +85,8 @@ def approved_download(url: str) -> str:
 
 GUIDE_CACHE = UPDATE_DIR.parent / "viewer-guide.sqlite3"
 GUIDE_CACHE_LOCK = threading.Lock()
+ARTWORK_CACHE_LOCK = threading.Lock()
+ARTWORK_FETCH_LOCKS = tuple(threading.Lock() for _ in range(32))
 MOVIE_PROGRESS_LOCK = threading.Lock()
 
 
@@ -166,6 +168,40 @@ def approved_content_url(url: str) -> str:
     if parsed.scheme == "http" and parsed.hostname in {"127.0.0.1", "localhost", "::1"} and parsed.port == 8787:
         return url
     raise ValueError("ChannelForge TV only opens HTTPS creator media or the local Creator on port 8787.")
+
+
+def artwork_snapshot(url: str, body: bytes | None = None, content_type: str = ""):
+    """Persist only bounded public images; never cache guides or video here."""
+    path = UPDATE_DIR.parent / "viewer-artwork.sqlite3"
+    key = hashlib.sha256(url.encode()).hexdigest()
+    now = int(time.time())
+    ttl = 86400 if "/api/plex/image?" in url else 300
+    if body is not None and (not content_type.startswith("image/") or not 0 < len(body) <= 3*1024*1024):
+        return None
+    try:
+        with ARTWORK_CACHE_LOCK:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with closing(sqlite3.connect(path, timeout=1)) as conn, conn:
+                conn.execute("CREATE TABLE IF NOT EXISTS images (id TEXT PRIMARY KEY, checked INTEGER, used INTEGER, type TEXT, body BLOB)")
+                if body is None:
+                    row = conn.execute("SELECT type,body FROM images WHERE id=? AND checked>?", (key, now-ttl)).fetchone()
+                    if row:
+                        conn.execute("UPDATE images SET used=? WHERE id=?", (now,key))
+                        return row
+                    return None
+                conn.execute("INSERT OR REPLACE INTO images VALUES (?,?,?,?,?)", (key,now,now,content_type,body))
+                total = 0
+                for identifier, size, checked in conn.execute("SELECT id,length(body),checked FROM images ORDER BY used DESC,rowid DESC").fetchall():
+                    total += size
+                    if total > 32*1024*1024 or checked <= now-86400:
+                        conn.execute("DELETE FROM images WHERE id=?", (identifier,))
+    except (OSError, sqlite3.Error):
+        pass
+    return None
+
+
+def artwork_request(url: str) -> bool:
+    return bool(re.search(r"/(?:api/(?:plex|local)/image|api/public/(?:program|movie)-art|user-assets/[^/]+)$", urllib.parse.urlsplit(url).path))
 
 
 @contextmanager
@@ -497,7 +533,20 @@ function channelRatingOrder(channel){
     return Number.isInteger(rank)&&rank>=1&&rank<=9?rank:10;
 }
 function channelArt(channel,program){
-    return program?.backdrop_url||program?.series_poster_url||program?.poster_url||channel.logo_url||'';
+    return program?.thumbnail_url||smallArtwork(program?.backdrop_url)||program?.series_poster_url||program?.poster_url||channel.logo_url||'';
+}
+function smallArtwork(address){
+    if(!address)return '';
+    try{
+        const proxy=new URL(address,location.href),nested=proxy.searchParams.get('url');
+        const image=new URL(nested||address,location.href);
+        if(image.pathname.endsWith('/api/plex/image')&&image.searchParams.get('size')==='backdrop'){
+            image.searchParams.set('size','poster');
+            if(nested){proxy.searchParams.set('url',image.href);return proxy.pathname+proxy.search}
+            return image.href;
+        }
+    }catch(_error){}
+    return address;
 }
 function programSeries(program){
     return (program?.title||'').split(/\s+·\s+S\d+E\d+\b/i,1)[0];
@@ -815,6 +864,7 @@ function studioGuideRows(creator,value){
             continuous_url:creatorMedia(channel.continuous_url,creator),
             logo_url:creatorArtwork(channel.logo_url,creator),creator_logo_url:creatorArtwork(creator.logo_url,creator),
             programs:(channel.programs||[]).map(program=>({...program,
+                thumbnail_url:creatorArtwork(program.thumbnail_url,creator),
                 poster_url:creatorArtwork(program.poster_url,creator),
                 series_poster_url:creatorArtwork(program.series_poster_url,creator),
                 backdrop_url:creatorArtwork(program.backdrop_url,creator)}))
@@ -1059,7 +1109,7 @@ async function loadMoreMovies(){
     }
 }
 function tapeSpine(movie){
-    const thumbnail=movie.backdrop_url||movie.thumbnail_url||movie.poster_url;
+    const thumbnail=smallArtwork(movie.backdrop_url)||movie.poster_url||movie.thumbnail_url;
     const genres=(movie.genres||[]).map(value=>String(value).toLowerCase());
     const paper=genres.some(genre=>['history','war','western','drama'].includes(genre));
     const alternate=genres.some(genre=>['romance','comedy','family','animation'].includes(genre));
@@ -2302,7 +2352,7 @@ function renderHome(){
         const feature=$('#home-spotlight .home-feature');
         feature.classList.toggle('home-feature-empty',!pick);
         if(pick){
-            const [channel,program]=pick, art=channelArt(channel,program);
+            const [channel,program]=pick, art=program?.backdrop_url||channelArt(channel,program);
             feature.innerHTML=(art?'<img class="home-feature-art" alt="" src="'+esc(art)+'">':'')
                 +'<div class="home-feature-copy"><span class="home-live-label">LIVE NOW</span><h2 title="'+esc(program?.title||channel.name)+'">'+esc(programSeries(program)||channel.name)+'</h2><p>'
                 +esc(channel.name)+' · CH '+esc(channel.number||'—')+'</p>'+homeProgress(program,now)
@@ -2344,7 +2394,7 @@ function renderHome(){
         if(picks.length&&picks.every(movie=>Number(movie.added_at)>0))$('#home-rewind h2').textContent='Recently Added to Rewind';
         for(const movie of picks){
             const card=document.createElement('button'), cover=movie.poster_url||movie.thumbnail_url;
-            const art=movie.backdrop_url||cover;
+            const art=smallArtwork(movie.backdrop_url)||cover;
             card.type='button';card.className='home-movie';card.title=movie.title;
             card.innerHTML='<span class="home-movie-art" aria-hidden="true">'+esc(Array.from(movie.title)[0]||'')
                 +(art?'<img src="'+esc(art)+'" alt="" loading="lazy">':'')
@@ -2676,19 +2726,27 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 request = urllib.request.Request(url, headers=request_headers)
                 timeout = 6 if query.get("scan") == ["1"] else 20
                 limit = 64 * 1024 * 1024
-                with urllib.request.urlopen(request, timeout=timeout) as response:
-                    if response.headers.get("Content-Encoding", "").lower() == "gzip":
-                        with gzip.GzipFile(fileobj=response) as decoded:
-                            body = decoded.read(limit + 1)
-                    else:
-                        body = response.read(limit + 1)
-                    if len(body) > limit:
-                        raise ValueError("Creator response exceeded 64 MB.")
-                    if query.get("scan") == ["1"]:
-                        guide_snapshot(url, body)
-                    content_type = response.headers.get_content_type()
-                    headers = {"Cache-Control": "private, max-age=300"} if response.status == 200 and content_type.startswith("image/") else None
-                    return self.send(response.status, body, content_type, headers)
+                image = artwork_request(url)
+                lock = ARTWORK_FETCH_LOCKS[int(hashlib.sha256(url.encode()).hexdigest()[:2],16) % len(ARTWORK_FETCH_LOCKS)]
+                with lock if image else nullcontext():
+                    cached = artwork_snapshot(url) if image else None
+                    if cached:
+                        return self.send(200, cached[1], cached[0], {"Cache-Control":"private, max-age=300"})
+                    with urllib.request.urlopen(request, timeout=timeout) as response:
+                        if response.headers.get("Content-Encoding", "").lower() == "gzip":
+                            with gzip.GzipFile(fileobj=response) as decoded:
+                                body = decoded.read(limit + 1)
+                        else:
+                            body = response.read(limit + 1)
+                        if len(body) > limit:
+                            raise ValueError("Creator response exceeded 64 MB.")
+                        if query.get("scan") == ["1"]:
+                            guide_snapshot(url, body)
+                        content_type = response.headers.get_content_type()
+                        if image and response.status == 200:
+                            artwork_snapshot(url, body, content_type)
+                        headers = {"Cache-Control": "private, max-age=300"} if response.status == 200 and content_type.startswith("image/") else None
+                        return self.send(response.status, body, content_type, headers)
             if parsed.path == "/stream":
                 url = approved_content_url(parse_qs(parsed.query).get("url", [""])[0])
                 headers = {"Accept": "*/*", "User-Agent": f"ChannelForge-TV/{VERSION}"}
