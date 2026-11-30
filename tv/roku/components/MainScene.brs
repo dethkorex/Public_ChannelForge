@@ -120,7 +120,7 @@ sub init()
   m.homeLive.observeField("buttonSelected", "showHomeInfo")
   m.homeAllChannels = m.top.findNode("homeAllChannels")
   m.homeAllChannels.observeField("buttonSelected", "openLiveGuide")
-  m.homeCinema.observeField("buttonSelected", "openCinema")
+  m.homeCinema.observeField("buttonSelected", "openHomeCinema")
   m.homeMenu.observeField("buttonSelected", "toggleDrawer")
   m.programArt = m.top.findNode("programArt")
   m.channels.observeField("itemFocused", "updateGuideArtwork")
@@ -446,7 +446,30 @@ sub selectHomeCategory()
   m.top.findNode("movieKids").text = "Kids only · 16 & under"
   if index = 5 then m.top.findNode("movieKids").text = "✓ Kids only · 16 & under"
   openCinema()
-  reloadMovieFilters()
+  if not ensureHomeCinema(m.creatorId) then reloadMovieFilters()
+end sub
+function homeCinemaSource(rows as object, wanted as string) as integer
+  first = -1
+  for index = 0 to rows.Count() - 1
+    row = rows[index]
+    if row.shortDescriptionLine2 <> invalid and row.shortDescriptionLine2 <> ""
+      if first < 0 then first = index
+      if row.studioId = wanted then return index
+    end if
+  end for
+  return first
+end function
+function ensureHomeCinema(wanted as string) as boolean
+  if m.creators.content = invalid then return false
+  index = homeCinemaSource(m.creators.content.GetChildren(-1, 0), wanted)
+  if index < 0 then return false
+  if m.creators.content.GetChild(index).url = m.creatorUrl then return false
+  loadCreator(index)
+  return true
+end function
+sub openHomeCinema()
+  openCinema()
+  ensureHomeCinema(m.creatorId)
 end sub
 sub openGuideSchedule()
   if m.channels.content = invalid then return
@@ -532,6 +555,7 @@ sub selectHomeMovie()
   item = m.homeMovies.content.GetChild(m.homeMovies.itemSelected)
   if item = invalid then return
   openCinema()
+  if item.savedStudioId <> invalid then ensureHomeCinema(item.savedStudioId)
   revealMovie(item)
 end sub
 sub openLiveGuide()

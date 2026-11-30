@@ -232,6 +232,9 @@ sub main()
   m.sideItems.focused = false
   m.homeWatch = focusTarget(true)
   m.homeLive = focusTarget(false)
+  cinemaRows = [{studioId:"live-only",shortDescriptionLine2:""},{studioId:"cinema",shortDescriptionLine2:"https://studio.example/vault"}]
+  verify(homeCinemaSource(cinemaRows,"live-only") = 1,"Home Movies chooses a Studio that actually shares movies")
+  verify(homeCinemaSource(cinemaRows,"cinema") = 1,"Movie picks keep the originating Studio")
   ranked = rankHomeRows([{url:"quiet",homeScore:0},{url:"popular",homeScore:7}],"url","seed",{})
   verify(ranked[0].url = "popular", "Measured community plays lead the initial Home picks")
   held = {quiet:0,popular:1}

@@ -2,8 +2,8 @@ let homeCampaigns=[],homeSeed=Math.random().toString(36).slice(2),homeLiveRanks=
 let homeCatalogKey='',homeCatalogAt=0,homeCatalogGeneration=0,homeMoviePicks=[],homeRecentPicks=[];
 const homeCategories=[['◉','Live TV','live'],['▣','Movies','cinema'],['✦','Anime','Anime'],['⚡','Action','Action'],['☻','Comedy','Comedy'],['★','Kids','kids'],['♡','Favorites','favorites']];
 async function openHomeCategory(value){
-    if(['live','cinema','favorites'].includes(value)){showScreen(value);return}
-    vaultGenre=value==='kids'?'all':value;vaultKidsOnly=value==='kids';
+    if(['live','favorites'].includes(value)){showScreen(value);return}
+    vaultGenre=['kids','cinema'].includes(value)?'all':value;vaultKidsOnly=value==='kids';
     vaultRating='all';vaultSearch='';vaultFilter='all';
     const creator=allCreators.find(supportsCinema);
     if(creator){selectedCreator=creator;const loading=studio(creator,true,true);showScreen('cinema');await loading}
