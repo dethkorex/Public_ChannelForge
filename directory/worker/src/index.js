@@ -49,7 +49,7 @@ function isSupportedCreator(version) {
 }
 
 function publicCreator(value) {
-  const {key_hash, failures, cinema_protocol, channel_inventory, inventory_verified_at, verified_creator_version, version_verified_at, ...visible} = value;
+  const {key_hash, failures, cinema_protocol, channel_inventory, inventory_verified_at, verified_creator_version, version_verified_at, listing_archived_at, ...visible} = value;
   const version = text(visible.creator_version);
   const verified = /^v?\d+\.\d+\.\d+$/.test(version)
     ? isSupportedCreator(version) : cinema_protocol === "paged";
@@ -206,9 +206,26 @@ async function probeOrigin(profile, observed = {}) {
 
 async function ownerRelay(request,env,index,now) {
   const body=await readBody(request), id=body.creator;
-  if(!/^[a-f0-9-]{8,64}$/.test(id||'')||!['check','refresh','repair'].includes(body.action))return json({error:'Choose a Studio and a supported relay action.'},400);
+  if(!/^[a-f0-9-]{8,64}$/.test(id||'')||!['check','refresh','repair','recover','archive'].includes(body.action))return json({error:'Choose a Studio and a supported relay action.'},400);
   const current=await index.get('creator:'+id,true);
   if(!current)return json({error:'This Studio registration no longer exists.'},404);
+  if(body.action==='archive') {
+    if(new URL(current.profile.guide_url).pathname.startsWith('/studio/')) {
+      if(!env.RELAY_ENROLL_URL||!env.RELAY_ENROLL_TOKEN)return json({error:'Relay status is unavailable; the listing was retained.'},503);
+      const check=await fetch(safeUrl(env.RELAY_ENROLL_URL),{method:'POST',redirect:'manual',signal:AbortSignal.timeout(8500),
+        headers:{authorization:'Bearer '+env.RELAY_ENROLL_TOKEN,'content-type':'application/json'},
+        body:JSON.stringify({studio:id,kind:'admin_status',registered_origin:mediaBase(new URL(current.profile.guide_url),'/exports/guide.xml')})});
+      if(!check.ok)return json({error:'Relay status could not be verified; the listing was retained.'},503);
+      if((await readBody(check)).tunnel_listening)return json({error:'A Studio tunnel is connected. Its listing was retained.'},409);
+    }
+    const observed={},healthy=await probeOrigin(current.profile,observed);
+    if(healthy)return json({error:'The Studio origin responds. Its active listing was retained.'},409);
+    const result=await index.archiveListing('creator:'+id,current.generation,epoch());
+    if(result!=='ok')return json({error:result==='active'?'This Studio contacted the directory recently. Its listing was retained.':'The registration changed. Refresh and try again.'},409);
+    return json({ok:true,message:'Inactive listing archived. Existing keys and relay slot were retained. A successful Studio publication restores it automatically.'});
+  }
+  if(body.action==='recover'&&(await index.moderationActive(now)).some(r=>r.creator===id&&!r.channel))
+    return json({error:'This Studio is restricted. Relay recovery does not override moderation.'},403);
   if(body.action==='refresh') {
     const observed={},healthy=await probeOrigin(current.profile,observed);
     await index.checked('creator:'+id,current.generation,healthy,observed,now);
@@ -223,11 +240,18 @@ async function ownerRelay(request,env,index,now) {
   const origin=mediaBase(new URL(current.profile.guide_url),'/exports/guide.xml');
   const response=await fetch(safeUrl(env.RELAY_ENROLL_URL),{method:'POST',redirect:'manual',signal:AbortSignal.timeout(8500),
     headers:{authorization:'Bearer '+env.RELAY_ENROLL_TOKEN,'content-type':'application/json'},
-    body:JSON.stringify({studio:id,kind:body.action==='repair'?'admin_rebind':'admin_status',registered_origin:origin,...(body.action==='repair'?{expected_owner:body.expected_owner}:{})})});
+    body:JSON.stringify({studio:id,kind:body.action==='repair'?'admin_rebind':body.action==='recover'?'admin_recover':'admin_status',registered_origin:origin,...(body.action==='repair'?{expected_owner:body.expected_owner}:{})})});
   const value=await readBody(response);
   if(response.ok&&body.action==='check'&&value.origin_healthy&&/^\d+\.\d+\.\d+$/.test(value.actual_version||''))
     await index.checked('creator:'+id,current.generation,true,{version:value.actual_version},now);
   if(response.ok&&body.action==='repair')await index.recordOwnerOperation({kind:'relay',creator:id,action:'relay_assignment_repaired',reason:'Owner repaired an offline legacy assignment; the existing key and slot were retained.'},now);
+  if(response.ok&&body.action==='recover') {
+    const observed={},healthy=value.origin_healthy&&await probeOrigin(current.profile,observed);
+    if(healthy)await index.checked('creator:'+id,current.generation,true,observed,epoch());
+    value.inventory_refreshed=Boolean(healthy);
+    if(healthy)value.message='Relay permissions checked and public channel inventory refreshed. Existing keys, slots and active broadcasts were retained.';
+    await index.recordOwnerOperation({kind:'relay',creator:id,action:'relay_support_recovery',reason:value.message},now);
+  }
   return json(value,response.status);
 }
 
@@ -297,6 +321,8 @@ async function ownedRegistration(request, env, id) {
     return null;
   }
   await indexFor(env).securityConnection(id, request.headers.get('cf-connecting-ip'), epoch());
+  const reportedVersion=(request.headers.get('user-agent')||'').match(/^Public_ChannelForge\/(\d{1,4}\.\d{1,4}\.\d{1,4})(?:$|[\s-])/i)?.[1]||'';
+  await indexFor(env).studioContact(id,reportedVersion,epoch());
   return current;
 }
 
@@ -470,7 +496,7 @@ async function catalog(env) {
   const now = epoch(), grace = gracePeriod(env), creators=[];
   for (const row of rows) {
     const profile = row.profile ? JSON.parse(row.profile) : legacy.get(row.key);
-    if (profile && isSupportedCreator(profile.creator_version)&&!updateRequired(env,profile.creator_version)) creators.push(catalogEntry(row, profile, now, grace));
+    if (profile && !profile.listing_archived_at && isSupportedCreator(profile.creator_version)&&!updateRequired(env,profile.creator_version)) creators.push(catalogEntry(row, profile, now, grace));
   }
   const restrictions=await indexFor(env).moderationActive(now);
   const allowed=creators.filter(c=>!restrictions.some(r=>r.creator===c.id&&!r.channel)).map(c=>{
@@ -523,12 +549,15 @@ export default {
         if(pathname==='/v1/admin/snapshot'&&method==='GET') {
           const entries=await index.entries();
           const snapshot=await index.moderationSnapshot(now);
+          const contacts=new Map((await index.studioContacts()).map(c=>[c.creator,c]));
           const expected=await hash(JSON.stringify(relayPolicy(entries,snapshot.restrictions,env)));
           if(snapshot.relay.enforced&&snapshot.relay.policy_hash!==expected) snapshot.relay.message='VPS guard connected · waiting for the newest policy to be applied.';
           const creators=entries.rows.filter(r=>r.profile).map(r=>{
             const p=JSON.parse(r.profile), visible=catalogEntry(r,p,now,gracePeriod(env));
             const required=updateRequired(env,p.creator_version);
+            const contact=contacts.get(p.id);
             return {...publicCreator(p),channel_inventory:p.channel_inventory||[],last_heartbeat:r.heartbeat||0,online:visible.online&&!required,state:required?'Update not verified':visible.state,last_ok:visible.last_ok,last_origin_success:p.inventory_verified_at||p.last_ok||0,verified_creator_version:p.verified_creator_version||'',version_verified_at:p.version_verified_at||0,update_required:required,required_creator_version:text(env.MINIMUM_CREATOR_VERSION),
+              listing_archived_at:p.listing_archived_at||0,reported_client_version:contact?.version||'',reported_client_version_at:contact?.version_at||0,last_authenticated_at:contact?.at||0,
               platform_removed:snapshot.restrictions.some(m=>m.creator===p.id&&!m.channel&&m.action==='remove')};
           });
           for(const target of snapshot.targets) {

@@ -89,7 +89,7 @@ class Enrollment:
             return {"managed": False, "message": "This registration does not use a managed VPS slot."}
         port = slot['remote_port']
         with closing(sqlite3.connect(self.database)) as db:
-            owner = db.execute('SELECT studio FROM enrollment WHERE port=?', (port,)).fetchone()
+            owner = db.execute('SELECT studio,key FROM enrollment WHERE port=?', (port,)).fetchone()
             current = db.execute('SELECT port FROM enrollment WHERE studio=?', (studio,)).fetchone()
             pending = db.execute('SELECT expires FROM pending_key_replacement WHERE studio=?', (studio,)).fetchone()
             assigned = db.execute('SELECT COUNT(*) FROM enrollment').fetchone()[0]
@@ -101,6 +101,12 @@ class Enrollment:
                   "another_assignment": bool(current and current[0] != port), "tunnel_listening": listening,
                   "origin_healthy": False, "actual_version": "", "checked_at": int(time.time()),
                   "pending_recovery_expires": pending[0] if pending else 0}
+        try:
+            lines = self.authorized_keys.read_text(encoding='ascii').splitlines()
+            expected = f'command="/usr/sbin/nologin",restrict,port-forwarding,permitlisten="127.0.0.1:{port}" {owner[1]}' if owner else ''
+            result['key_authorized'] = bool(expected and expected in lines)
+        except OSError:
+            result['key_authorized'] = False
         result['resources'] = {'slots_total':len(self.slots), 'slots_assigned':assigned,
                                'vps_free_disk_mb':shutil.disk_usage(self.database.parent).free//(1024*1024)}
         if listening:
@@ -120,6 +126,25 @@ class Enrollment:
                              'Relay connected; origin responds.' if result['origin_healthy'] else
                              'No Studio tunnel is connected.' if not listening else 'Tunnel exists, but Studio is not responding.')
         return result
+
+    def admin_recover(self, studio, registered_origin):
+        """Restore the assigned public key permission; never replace keys or kill tunnels."""
+        status = self.admin_status(studio, registered_origin)
+        if not status.get('managed') or not status.get('assignment_matches') or status.get('another_assignment'):
+            return 409, {'error': 'The relay assignment must match this Studio. Run a fresh check and review offline assignment recovery.'}
+        port = next(port for port, slot in self.slots.items() if slot['origin'] == registered_origin)
+        with closing(sqlite3.connect(self.database, isolation_level=None)) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            row = db.execute('SELECT port FROM enrollment WHERE studio=?', (studio,)).fetchone()
+            if not row or row[0] != port:
+                return 409, {'error': 'Relay assignment changed. Run a fresh check.'}
+            self.write_keys(db)
+        result = self.admin_status(studio, registered_origin)
+        result['permissions_restored'] = not status['key_authorized'] and result['key_authorized']
+        result['message'] = ('Existing relay key permission restored. Waiting for Studio to reconnect.' if result['permissions_restored'] else
+                             'Relay permissions are already correct. Waiting for the creator’s Studio to reconnect.' if not result['tunnel_listening'] else
+                             'Relay permissions checked. The connected Studio tunnel was preserved.')
+        return 200, result
 
     def admin_rebind(self, studio, registered_origin, expected_owner):
         """Owner-authorized recovery of an offline legacy assignment; keep its key and port."""
@@ -324,6 +349,8 @@ def handler(enrollment, token: str):
                     status, result = 200, enrollment.admin_status(studio, request.get('registered_origin', ''))
                 elif kind == 'admin_rebind':
                     status, result = enrollment.admin_rebind(studio, request.get('registered_origin', ''), request.get('expected_owner', ''))
+                elif kind == 'admin_recover':
+                    status, result = enrollment.admin_recover(studio, request.get('registered_origin', ''))
                 elif kind in ("stage_key", "commit_key"):
                     instance = request.get("instance") if kind == "commit_key" else None
                     if kind == "commit_key" and (not isinstance(instance, str) or not re.fullmatch(r"[a-f0-9]{40}", instance)):

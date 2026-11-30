@@ -55,3 +55,43 @@ test('compatibility proxy forwards authentication without using Durable Objects'
  assert.equal(received.init.headers.get('authorization'),'Bearer existing-key');
  assert.equal(received.init.headers.get('x-channelforge-bridge'),env.DIRECTORY_BRIDGE_TOKEN);
 });
+
+test('support distinguishes authenticated app reports and archives stale listings without deleting identity',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'cf-support-test-')),owner='c'.repeat(64),key='a'.repeat(64),origin='https://studio.example';
+ const original=globalThis.fetch;let online=true;
+ globalThis.fetch=async()=>online?Response.json({channels:[{id:'kept',name:'Channel',number:'8',online:true,stream_url:origin+'/live/kept.m3u8'}]},{headers:{'X-ChannelForge-Version':'4.6.10'}}):new Response('',{status:503});
+ const runtime=makeEnvironment(StudioIndex,root,{ADMIN_TOKEN:owner,MINIMUM_CREATOR_VERSION:'4.6.8'});
+ t.after(()=>{globalThis.fetch=original;runtime.close();rmSync(root,{recursive:true,force:true})});
+ const call=async(path,body,secret,ua)=>{
+  const response=await worker.fetch(new Request('https://directory.example'+path,{method:body?'POST':'GET',headers:{...(secret?{authorization:'Bearer '+secret}:{}),...(ua?{'user-agent':ua}:{})},...(body?{body:JSON.stringify(body)}:{})}),runtime.env,runtime.ctx);
+  return {status:response.status,body:await response.json()};
+ };
+ const profile={name:'Support fixture',creator_version:'4.6.10',guide_url:origin+'/exports/guide.xml',playlist_url:origin+'/exports/channels.m3u',status_url:origin+'/api/public/channels',vault_url:origin+'/api/public/vault'};
+ const registered=await call('/v1/creators',profile,key);assert.equal(registered.status,201,JSON.stringify(registered.body));const id=registered.body.creator.id;
+ const index=runtime.env.STUDIO_INDEX.getByName('published-studios'),db=runtime.stores.get('published-studios').db;
+ assert.equal((await call('/v1/creators/'+id+'/notices',null,'b'.repeat(64),'Public_ChannelForge/99.0.0')).status,403);
+ assert.equal((await call('/v1/admin/snapshot',null,owner)).body.creators[0].reported_client_version,'');
+ await call('/v1/creators/'+id+'/notices',null,key,'Public_ChannelForge/4.6.10');
+ let snapshot=(await call('/v1/admin/snapshot',null,owner)).body.creators[0];
+ assert.equal(snapshot.reported_client_version,'4.6.10');assert.equal(snapshot.verified_creator_version,'');assert.ok(snapshot.last_authenticated_at);
+ online=false;
+ assert.equal((await call('/v1/admin/relay',{creator:id,action:'archive'},key)).status,403);
+ assert.equal((await call('/v1/admin/relay',{creator:id,action:'archive'},owner)).status,409);
+ const old=Math.floor(Date.now()/1000)-7200;
+ db.prepare('UPDATE studios SET seen=?').run(old);db.prepare('UPDATE profiles SET heartbeat=0').run();db.prepare('UPDATE studio_contacts SET at=?,version_at=?').run(old,old);
+ const before=index.get('creator:'+id,true);
+ assert.equal((await call('/v1/channel-number?number=8')).body.available,false);
+ assert.equal((await call('/v1/admin/relay',{creator:id,action:'archive'},owner)).status,200);
+ assert.equal((await call('/v1/channel-number?number=8')).body.available,true);
+ assert.equal((await call('/v1/catalog')).body.creators.length,0);
+ assert.equal(index.get('creator:'+id).key_hash,before.profile.key_hash);
+ index.checked('creator:'+id,before.generation,true,{inventory:before.profile.channel_inventory},Math.floor(Date.now()/1000));
+ assert.equal(index.get('creator:'+id).channel_inventory.length,0,'A delayed pre-archive probe cannot restore the old inventory');
+ assert.equal((await call('/v1/creators/'+id+'/notices',null,key)).status,200,'Archived identity still authenticates');
+ online=true;
+ const restored=await worker.fetch(new Request('https://directory.example/v1/creators/'+id,{method:'PUT',headers:{authorization:'Bearer '+key},body:JSON.stringify(profile)}),runtime.env,runtime.ctx);
+ assert.equal(restored.status,200);assert.equal(index.get('creator:'+id).listing_archived_at,undefined);
+ assert.equal((await call('/v1/catalog')).body.creators.length,1);
+ assert.equal((await call('/v1/channel-number?number=8')).body.available,false);
+ assert.equal((await call('/v1/catalog')).body.creators[0].reported_client_version,undefined);
+});

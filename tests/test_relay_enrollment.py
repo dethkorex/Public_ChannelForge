@@ -25,6 +25,25 @@ def public_key(value):
 
 
 class RelayEnrollmentTests(unittest.TestCase):
+    def test_owner_recovery_restores_missing_permissions_without_rotating_any_keys(self):
+        mine,other='a'*32,'b'*32
+        slots=[{'origin':f'https://relay.example/studio/{i:016x}','remote_port':18200+i} for i in range(2)]
+        with tempfile.TemporaryDirectory() as root:
+            path=Path(root)/'keys';manager=Enrollment(slots,Path(root)/'slots.sqlite',path)
+            manager.enroll(mine,public_key(1));manager.enroll(other,public_key(2))
+            manager.replace_key(other,public_key(3),registered_origin=slots[1]['origin'])
+            path.write_text('')
+            with mock.patch('relay.enrollment.socket.socket') as factory:
+                factory.return_value.__enter__.return_value.connect_ex.return_value=111
+                self.assertFalse(manager.admin_status(mine,slots[0]['origin'])['key_authorized'])
+                status,result=manager.admin_recover(mine,slots[0]['origin'])
+                self.assertEqual(status,200);self.assertTrue(result['permissions_restored'])
+                self.assertTrue(result['key_authorized']);self.assertFalse(result['tunnel_listening'])
+                self.assertEqual(manager.admin_recover(mine,slots[1]['origin'])[0],409)
+            for i in (1,2,3):self.assertIn(public_key(i),path.read_text())
+            self.assertEqual(manager.enroll(mine,public_key(1))[0],200)
+            self.assertEqual(manager.enroll(other,public_key(2))[0],200)
+
     def test_owner_rebind_preserves_existing_key_slot_and_other_studios(self):
         old,new,other='a'*32,'b'*32,'c'*32
         slots=[{'origin':f'https://relay.example/studio/{i:016x}','remote_port':18200+i} for i in range(2)]

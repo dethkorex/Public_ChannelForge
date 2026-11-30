@@ -27,6 +27,7 @@ export class StudioIndex extends DurableObject {
     // Existing claims get a full grace period when their prior activity is unknown.
     this.sql.exec("INSERT OR IGNORE INTO channel_number_activity SELECT key,channel_id,number,? FROM channel_numbers", Math.floor(Date.now()/1000));
     this.sql.exec("CREATE TABLE IF NOT EXISTS managed_channel_numbers (key TEXT PRIMARY KEY)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS studio_contacts (creator TEXT PRIMARY KEY, version TEXT NOT NULL, version_at INTEGER NOT NULL, at INTEGER NOT NULL)");
     this.storage.transactionSync(() => {
       if (this.sql.exec("SELECT 1 FROM migration WHERE id=2").toArray().length) return;
       for (const row of this.sql.exec("SELECT key,profile FROM profiles").toArray())
@@ -57,6 +58,34 @@ export class StudioIndex extends DurableObject {
   creatorNotices(id,now) { return this.moderation.notices(id,now); }
   securityConnection(id,ip,now) { return this.moderation.connection(id,ip,now); }
   securityConnections(id,now) { return this.moderation.connections(id,now); }
+  studioContact(id,version,now) {
+    const current=this.sql.exec('SELECT * FROM studio_contacts WHERE creator=?',id).toArray()[0];
+    if(current&&current.at>now-30&&(!version||version===current.version))return;
+    this.sql.exec(`INSERT INTO studio_contacts VALUES(?,?,?,?) ON CONFLICT(creator) DO UPDATE SET
+      version=CASE WHEN excluded.version!='' THEN excluded.version ELSE version END,
+      version_at=CASE WHEN excluded.version!='' THEN excluded.version_at ELSE version_at END,at=excluded.at`,id,version,version?now:0,now);
+  }
+  studioContacts() {
+    return this.sql.exec(`SELECT substr(p.key,9) AS creator,c.version,c.version_at,
+      MAX(COALESCE(c.at,0),COALESCE(s.at,0)) AS at FROM profiles p
+      LEFT JOIN studio_contacts c ON p.key='creator:'||c.creator
+      LEFT JOIN security_connections s ON p.key='creator:'||s.creator`).toArray();
+  }
+  archiveListing(key,generation,now) {
+    return this.storage.transactionSync(()=>{
+      const row=this.sql.exec('SELECT p.profile,p.generation,p.heartbeat,s.seen FROM profiles p JOIN studios s USING(key) WHERE p.key=?',key).toArray()[0];
+      if(!row||row.generation!==generation)return 'changed';
+      const profile=JSON.parse(row.profile),contact=this.sql.exec('SELECT at FROM studio_contacts WHERE creator=?',profile.id).toArray()[0];
+      const security=this.moderation.connections(profile.id,now)[0];
+      if(Math.max(row.heartbeat,row.seen,contact?.at||0,security?.at||0)>now-360)return 'active';
+      profile.listing_archived_at=now;profile.channel_inventory=[];
+      this.sql.exec('UPDATE profiles SET profile=?,generation=?,reachable=0 WHERE key=?',JSON.stringify(profile),crypto.randomUUID(),key);
+      this.sql.exec('DELETE FROM channel_numbers WHERE key=?',key);
+      this.sql.exec('DELETE FROM channel_number_activity WHERE key=?',key);
+      this.moderation.audit({kind:'directory',creator:profile.id,action:'listing_archived',reason:'Inactive public listing archived. Studio identity, key and relay slot retained; a successful publication restores the listing.'},now);
+      return 'ok';
+    });
+  }
   relayAcknowledge(body,now) { return this.moderation.acknowledge(body,now); }
   recordOwnerOperation(body,now) { this.moderation.audit(body,now);return {ok:true}; }
 
@@ -179,6 +208,7 @@ export class StudioIndex extends DurableObject {
     } else {
       this.rememberLegacyNumbers(key, profile.channel_inventory);
     }
+    if(reachable)delete profile.listing_archived_at;
     const encoded = JSON.stringify(profile);
     const routeChanged = existing && ["guide_url", "status_url", "playlist_url", "vault_url"]
       .some(field => profile[field] !== existing.profile[field]);
@@ -207,6 +237,7 @@ export class StudioIndex extends DurableObject {
     this.sql.exec("DELETE FROM channel_number_activity WHERE key=?", key);
     this.sql.exec("DELETE FROM profiles WHERE key=?", key);
     this.sql.exec("DELETE FROM studios WHERE key=?", key);
+    this.sql.exec("DELETE FROM studio_contacts WHERE creator=?", key.slice(8));
     this.sql.exec("INSERT OR REPLACE INTO removed SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM registry_import WHERE id=1 AND cursor IS NULL)", key, Math.floor(Date.now()/1000));
   }
 
@@ -274,7 +305,7 @@ export class StudioIndex extends DurableObject {
     if (healthy) {
       if(observed.version){profile.verified_creator_version=observed.version;profile.version_verified_at=now;}
       this.expireChannelNumbers(now);
-      if (observed.inventory) {
+      if (observed.inventory && !profile.listing_archived_at) {
         for (const channel of observed.inventory) {
           this.sql.exec("UPDATE channel_number_activity SET last_online=? WHERE key=? AND channel_id=? AND number=?", now, key, channel.id, channelNumberKey(channel.number));
         }
