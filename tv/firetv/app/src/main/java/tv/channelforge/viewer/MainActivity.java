@@ -358,7 +358,10 @@ public class MainActivity extends Activity {
         if (phoneLayout) {
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
             getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        } else getWindow().getDecorView().setSystemUiVisibility(5894);
+        } else {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+            getWindow().getDecorView().setSystemUiVisibility(5894);
+        }
         guideCache = new GuideCache(getFilesDir());
         buildUi();
         registerUpdateResult();

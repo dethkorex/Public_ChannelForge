@@ -854,3 +854,34 @@ main.wrap .home-panels { grid-template-columns: minmax(0,1.13fr) minmax(0,1fr); 
 .watch-list-dialog>div{display:flex;flex-wrap:wrap;gap:8px}
 .watch-list-dialog button{color:#f2f9ff;background:#142c46;border:1px solid #52dbe8;border-radius:7px;padding:9px 12px}
 .watch-list-dialog button:focus-visible{outline:2px solid #ffea9e;outline-offset:2px}
+
+/* Desktop viewport stays fixed; guide rows own vertical scrolling. */
+html.desktop-viewer { height: 100%; overflow: hidden; }
+.desktop-viewer body.viewer-shell { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+.desktop-viewer body.viewer-shell > header { flex: 0 0 var(--viewer-header); min-height: var(--viewer-header); }
+.desktop-viewer body.viewer-shell main.wrap { flex: 1 1 0; align-self: stretch; width: auto; min-height: 0; min-width: 0; margin-block: 0; margin-right: 0; overflow: auto; scrollbar-width: none; }
+.desktop-viewer body.viewer-shell main.wrap::-webkit-scrollbar { display: none; }
+.desktop-viewer.application-fullscreen body.viewer-shell.cinema-mode main.wrap { display: grid; grid-template-rows: auto auto minmax(0, 1fr); overflow: hidden; }
+.desktop-viewer body.viewer-shell.guide-mode main.wrap { display: flex; flex-direction: column; gap: 8px; padding-block: 8px; overflow: hidden; }
+.desktop-viewer .guide-mode .live-stage { flex: 0 0 clamp(80px, 15vh, 150px); height: clamp(80px, 15vh, 150px); min-height: 0; margin: 0; }
+.desktop-viewer .guide-mode .live-stage :is(.mini-player-slot, .guide-preview) { height: 100%; min-height: 0; }
+.desktop-viewer .guide-mode .live-stage .mini-player-slot { width: 100%; aspect-ratio: auto; }
+.desktop-viewer .guide-mode #live { min-height: 0; padding: 0; margin: 0; overflow: hidden; }
+.desktop-viewer .guide-mode .guide-toolbar { flex: 0 0 auto; margin: 0; }
+.desktop-viewer .guide-mode .studio-filters { flex: 0 0 auto; min-width: 0; margin: 0; flex-wrap: nowrap; overflow: auto hidden; }
+.desktop-viewer .guide-mode .studio-filters button { flex-shrink: 0; }
+.desktop-viewer .guide-mode #guide-board { flex: 1 1 0; display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; overflow: auto hidden; overscroll-behavior: contain; }
+.desktop-viewer .guide-mode #guide-board #tv-guide { height: 100%; min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.desktop-viewer .compact-guide-gap { grid-column: span var(--missing-columns, 1); display: flex; align-items: center; justify-content: center; min-width: 0; padding: 5px; color: #9db5ca; font-size: 12px; }
+@media (max-width: 900px) {
+    .desktop-viewer .guide-mode .guide-toolbar { display: grid; grid-template-columns: auto minmax(80px, 1fr) auto; gap: 6px; }
+    .desktop-viewer .guide-mode .guide-toolbar #scan-channels { grid-column: 1; grid-row: 1; }
+    .desktop-viewer .guide-mode .guide-toolbar #scan-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .desktop-viewer .guide-mode .guide-toolbar label { grid-column: 2; grid-row: 1; width: auto; min-width: 0; margin: 0; }
+    .desktop-viewer .guide-mode .guide-toolbar #guide-sort { grid-column: 3; grid-row: 1; width: 138px; }
+    .desktop-viewer .guide-mode .guide-toolbar .guide-window-controls { grid-column: 1 / -1; grid-row: 2; width: auto; flex-direction: row; justify-content: flex-start; }
+}
+@media (max-height: 600px) {
+    .desktop-viewer .guide-mode .live-stage .guide-preview b { font-size: 18px; margin-block: 2px; }
+    .desktop-viewer .guide-mode .live-stage .guide-preview { padding-block: 3px; }
+}

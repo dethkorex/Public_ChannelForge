@@ -988,7 +988,7 @@ function updatePresetDescription() {
   $("#preview-lineup").textContent = mode === "franchise" ? "Preview timeline" : "Preview playback";
   const description = presetDescriptions[mode] || "";
   const existing = state.channels.find(channel => channel.id === $("#channel-id").value);
-  const notice = restorePresetOnSave ? "Saving starts this lineup from its beginning."
+  const notice = restorePresetOnSave ? "Preset/order change not published yet. Continue to Save channel to apply it and start this lineup from its beginning."
     : mode === "franchise" && existing?.playback_mode === "franchise" && (existing.franchise_timeline_version || 1) < 2
       ? "Restore the preset on save to apply this timeline to your existing channel."
       : mode === "mixed_rotation" && existing?.playback_mode === "mixed_rotation" && (existing.mixed_rotation_version || 1) < 2
@@ -1157,11 +1157,15 @@ $("#channel-form").addEventListener("submit", async event => {
   buttons.forEach(button => { button.disabled = true; });
   try {
     const saved = await api(id ? `/api/channels/${id}` : "/api/channels", {method: id ? "PUT" : "POST", body: JSON.stringify(payload)});
+    if (saved.channel?.playback_mode !== payload.playback_mode) {
+      throw new Error("Studio did not confirm the selected preset. Keep this builder open, check for an update, then retry Save.");
+    }
+    const savedPreset = $("#playback-mode").selectedOptions[0]?.textContent || saved.channel.playback_mode;
     if (builderIsOpen()) {
       showView("channels");
       $("#new-channel").focus();
     }
-    toast(saved.publishing_pending ? "Channel saved. Publishing this studio worldwide in the background." : "Channel saved and guide regenerated.");
+    toast(saved.publishing_pending ? `Saved ${savedPreset}. Publishing this studio worldwide in the background.` : `Saved ${savedPreset}. Guide regenerated.`);
     await refresh();
   } catch (error) {
     toast(error.message, true);

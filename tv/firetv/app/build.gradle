@@ -22,14 +22,14 @@ android {
         applicationId 'tv.channelforge.viewer'
         manifestPlaceholders = [
             channelForgeLabel: 'ChannelForge TV',
-            channelForgeOrientation: 'landscape',
+            channelForgeOrientation: 'fullUser',
             channelForgeIcon: '@mipmap/channel_forge_tv_icon',
             channelForgeBanner: '@drawable/channel_forge_tv_banner'
         ]
         minSdk 21
         targetSdk 35
-        versionCode 415
-        versionName '4.6.14'
+        versionCode 416
+        versionName '4.6.15'
         buildConfigField 'String', 'GITHUB_RELEASES_API', '"https://api.github.com/repos/dethkorex/Public_ChannelForge/releases/latest"'
         buildConfigField 'String', 'DIRECTORY_URL', '"' + directoryUrl + '"'
         buildConfigField 'String', 'DIRECTORY_FALLBACK_URL', '"https://raw.githubusercontent.com/dethkorex/Public_ChannelForge/main/directory/catalog.json"'

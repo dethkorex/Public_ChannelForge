@@ -54,7 +54,7 @@ from windows_distribution import clean_windows_update_cache, published_hash, rel
 
 APP_NAME = "Public_ChannelForge"
 APP_TITLE = "ChannelForge Studio"
-VERSION = "4.6.14"
+VERSION = "4.6.15"
 DISCOVERY_VERSION = VERSION.partition("-")[0]
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8787
@@ -819,10 +819,12 @@ def channels() -> list[dict]:
         missing_ids = [channel for channel in value if not channel.get("id")]
         for channel in missing_ids:
             channel["id"] = secrets.token_hex(8)
-        legacy = [channel for channel in value if channel.get("items") and not (channel.get("repeat_on_air") or channel.get("air_until"))]
+        legacy = [channel for channel in value if channel.get("items") and
+                  (channel.get("repeat_on_air") is not True or channel.get("air_until"))]
         if legacy:
             for channel in legacy:
-                channel["air_until"] = current_run_end(channel).isoformat()
+                channel["repeat_on_air"] = True
+                channel["air_until"] = ""
         if legacy or missing_ids:
             atomic_json(CHANNELS_FILE, value)
         return value
@@ -2105,6 +2107,8 @@ def clean_channel(payload: dict, existing_id: str = "") -> dict:
     if ceiling and any(not 0 < media_rating_level(item["content_rating"]) <= ceiling for item in normalized):
         raise ValueError(f"A {channel_rating} channel can only contain titles with a known rating of {channel_rating} or lower.")
     mode = str(payload.get("playback_mode", "ordered"))
+    if mode not in {"custom", "ordered", "shuffle", "shuffle_in_order", "mixed_rotation", "franchise_rotation", "marathon", "franchise"}:
+        raise ValueError("Unsupported playback preset. Update Studio and reopen the channel builder before saving.")
     if mode == "franchise_rotation":
         for item, group in zip(normalized, rotation_group_labels(normalized)):
             item["franchise_group"] = group
@@ -2115,7 +2119,7 @@ def clean_channel(payload: dict, existing_id: str = "") -> dict:
         **{field: str(payload.get(field, "" if existing_id else asset_id))[:80]
            for field, asset_id in DEFAULT_CHANNEL_ARTWORK.items()},
         "branding": studio_branding.settings(payload.get("branding")),
-        "playback_mode": mode if mode in {"custom", "ordered", "shuffle", "shuffle_in_order", "mixed_rotation", "franchise_rotation", "marathon", "franchise"} else "ordered",
+        "playback_mode": mode,
         **({"lineup_seed": str(payload["lineup_seed"])} if re.fullmatch(r"[a-f0-9]{8,64}", str(payload.get("lineup_seed", ""))) else {}),
         **({"mixed_rotation_version": MIXED_ROTATION_VERSION} if mode == "mixed_rotation" else {}),
         **({"franchise_timeline_version": FRANCHISE_TIMELINE_VERSION,
@@ -2191,8 +2195,8 @@ def write_channel(payload: dict, channel_id: str, item: dict) -> dict:
         previous = next((value for value in values if value.get("id") == channel_id), None) if channel_id else None
         if channel_id and previous:
             preserve_lineup_preset(item, previous, payload)
-            item["repeat_on_air"] = not run_finished(previous)
-            item["air_until"] = "" if item["repeat_on_air"] else previous["air_until"]
+            item["repeat_on_air"] = True
+            item["air_until"] = ""
             if "branding" not in payload:
                 item["branding"] = studio_branding.settings(previous.get("branding"))
             if payload.get("restore_preset") is True and not run_finished(previous):
@@ -2214,6 +2218,7 @@ def write_channel(payload: dict, channel_id: str, item: dict) -> dict:
             values.append(item)
         atomic_json(CHANNELS_FILE, values)
         generate_exports(values)
+        PUBLISH_CHANGED.set()
         plex_posters = {(str(media.get("thumb", "")), str(media.get("plex_server_id", ""))) for media in item["items"] if media["source"] == "plex" and media.get("thumb")}
         if plex_posters:
             def cache_posters() -> None:
@@ -5050,8 +5055,36 @@ def published_jellyfin_art(channel_id, image_id, image_type, section):
     raise FileNotFoundError("Channel artwork was not found.")
 
 
+def public_guide_revision() -> str:
+    """A cheap opaque change token; never reads media or starts playback."""
+    try:
+        stat = CHANNELS_FILE.stat()
+        identity = f"{stat.st_mtime_ns}:{stat.st_size}"
+    except OSError:
+        identity = "empty"
+    return hashlib.sha256(identity.encode()).hexdigest()[:24]
+
+
+def guide_lookahead(channel: dict, moment: datetime, *, items: list[dict], count: int = 8) -> list[dict]:
+    slots, real = [], 0
+    cursor = moment
+    for _ in range(count * 4):
+        if run_finished(channel, cursor):
+            break
+        slot = schedule_position(channel, cursor, items=items)
+        if slot["stop"] <= cursor:
+            break
+        slots.append(slot)
+        real += slot["item"].get("type") != "interstitial"
+        cursor = slot["stop"]
+        if real >= count:
+            break
+    return slots
+
+
 def public_channel_catalog(base: str | None = None, *, extended: bool = False, brief: bool = False, continuous: bool = False) -> dict:
     """Return lightweight guide/status data without starting a media session."""
+    revision = public_guide_revision()
     base = base or server_base()
     moment = datetime.now(timezone.utc)
     start = moment - timedelta(hours=1) if extended else moment
@@ -5089,6 +5122,12 @@ def public_channel_catalog(base: str | None = None, *, extended: bool = False, b
                     slots.append(schedule_position(channel, position["stop"], items=items))
             else:
                 slots = schedule_window(channel, start, end, items=items)
+                if extended and channel.get("repeat_on_air"):
+                    # Eight real programmes remain available even when a row of
+                    # long movies extends beyond the rolling 12-hour window.
+                    tail = guide_lookahead(channel, end, items=items)
+                    seen = {(slot["start"], slot["stop"]) for slot in slots}
+                    slots.extend(slot for slot in tail if (slot["start"], slot["stop"]) not in seen)
         except (OSError, ValueError, TypeError):
             slots = []
         status = broadcast_health(channel.get("id"))
@@ -5140,7 +5179,7 @@ def public_channel_catalog(base: str | None = None, *, extended: bool = False, b
                 "stop_epoch_ms": int(slot["stop"].timestamp() * 1000),
             } for slot in slots],
         })
-    return {"version": 1, "creator_version": DISCOVERY_VERSION, "cinema_supported": True,
+    return {"version": 1, "creator_version": DISCOVERY_VERSION, "cinema_supported": True, "guide_revision": revision,
             "generated_at": moment.isoformat(), "channels": result}
 
 
@@ -5662,6 +5701,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_bytes(200, image, content_type, {"Cache-Control": "public, max-age=300"})
             elif parsed.path == "/api/public/channels":
                 guide = urllib.parse.parse_qs(parsed.query).get("guide")
+                if guide == ["revision"]:
+                    return self.send_json(200, {"guide_revision": public_guide_revision()})
                 self.send_json(200, public_channel_catalog(self.catalog_base(), extended=guide == ["extended"],
                                                            brief=guide == ["brief"], continuous=True))
             elif parsed.path == "/api/public/origin":
@@ -5888,7 +5929,7 @@ class Handler(BaseHTTPRequestHandler):
                 channel = save_channel(payload)
                 preference = payload.get("publish_worldwide")
                 pending = queue_channel_publication(channel, preference if isinstance(preference, bool) else None)
-                self.send_json(200, {"channel": channel, "publishing_pending": pending})
+                self.send_json(200, {"channel": channel, "publishing_pending": pending, "guide_revision": public_guide_revision()})
             elif parsed.path == "/api/channels/order":
                 ids = payload.get("ids", [])
                 if not isinstance(ids, list):
@@ -5936,7 +5977,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self.path.startswith("/api/channels/"):
                 return self.send_json(404, {"error": "Not found"})
             channel_id = self.path.rsplit("/", 1)[-1]
-            self.send_json(200, {"channel": save_channel(self.body(CHANNEL_SAVE_BODY_BYTES), channel_id)})
+            self.send_json(200, {"channel": save_channel(self.body(CHANNEL_SAVE_BODY_BYTES), channel_id), "guide_revision": public_guide_revision()})
         except Exception as exc:
             self.send_json(400, {"error": str(exc)})
 

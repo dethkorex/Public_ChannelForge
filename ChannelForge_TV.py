@@ -28,7 +28,7 @@ from linux_runtime import (
 from release_metadata import read_latest_release, version_tuple
 from windows_distribution import clean_windows_update_cache, published_hash, verified_download, verified_windows_setup, windows_setup_asset, windows_update_cache
 
-VERSION = "4.6.14"
+VERSION = "4.6.15"
 VERSION_LABEL = f"Alpha Version {VERSION.removesuffix('.0')}"
 DIRECTORY = "https://channelforge-vps.tailb58ce4.ts.net/directory/v1/catalog"
 DIRECTORY_FALLBACK = "https://raw.githubusercontent.com/dethkorex/Public_ChannelForge/main/directory/catalog.json"
@@ -339,12 +339,12 @@ def launch_tv_update(job_id: str) -> None:
         threading.Timer(0.8, APP_WINDOW.destroy).start()
 
 
-HTML = r'''<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>ChannelForge TV</title>
+HTML = r'''<!doctype html><html class="desktop-viewer"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>ChannelForge TV</title>
 <style>*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% 0,#2b0752,#060410 43%);color:#fff;font-family:Segoe UI,sans-serif;overflow-x:hidden}header{height:92px;display:flex;align-items:center;padding:0 4vw;border-bottom:2px solid #13e4ff;gap:28px}h1{color:#fff22b;letter-spacing:4px;margin:0}.tag{color:#4fffd0;border:1px solid #19e9ff;padding:5px 10px}.update{margin-left:auto;background:#15112c;color:white;border:1px solid #19e9ff;padding:12px 18px;border-radius:7px}.wrap{padding:28px 4vw}.creators,.live,.vault{display:flex;gap:14px;overflow-x:auto;padding:10px 6px 25px}.creator,.channel{min-width:260px;background:#16132c;border:1px solid #41376a;border-radius:9px;padding:16px;color:white}.creator:focus,.channel:focus{outline:4px solid #fff22b}.vault{min-height:410px;align-items:center;perspective:1000px;gap:0;padding-left:34px}.tape{position:relative;flex:0 0 210px;height:340px;margin-left:-28px;background:#0d0a1c;border:3px solid #14dcf5;border-left-width:15px;padding:10px;box-shadow:16px 10px 18px #000c,5px 0 #44244f inset;transition:transform .22s,filter .22s;color:white;transform:rotateY(-22deg) translateZ(-35px);transform-style:preserve-3d;filter:brightness(.7)}.tape:nth-child(even){transform:rotateY(18deg) translateZ(-25px)}.tape:focus,.tape:hover{outline:none;border-color:#efff1c;transform:rotateY(0) translateY(-10px) translateZ(95px) scale(1.08);filter:brightness(1);z-index:5}.tape img{width:172px;height:255px;object-fit:cover;background:linear-gradient(145deg,#3a2858,#130d24)}.tape b{display:block;padding-top:8px}.pink{color:#ff3eb8}.cyan{color:#28eaff}video{display:none;position:fixed;inset:0;width:100%;height:100%;background:#000;z-index:10}video.playing{display:block}.close{display:none;position:fixed;z-index:11;right:25px;top:20px;padding:12px 18px;background:#111d;color:white;border:1px solid white}.close.show{display:block}.empty{color:#a89abb;padding:25px}.update-panel{position:fixed;z-index:20;right:28px;top:108px;width:390px;padding:20px;border:2px solid #18e7ff;border-radius:12px;background:#0c1028;box-shadow:0 18px 60px #000}.update-panel h3{color:#fff22b;margin-top:0}.update-panel progress{width:100%;height:18px;accent-color:#4fffd0}.update-panel button{margin-top:12px;padding:10px 14px;background:#203659;color:white;border:1px solid #18e7ff;border-radius:6px}.update-panel button.primary{background:#9b3d99;border-color:#ff4dd2}</style></head><body class="viewer-shell">
 <style>.categories{display:flex;gap:10px;margin:0 0 12px}.categories span{padding:7px 13px;border:1px solid #ff3eb8;border-radius:999px;color:#8ff;background:#0f1330}.vault-layout{display:grid;grid-template-columns:48% 52%;gap:24px;min-height:440px}.vault{display:flex;flex-direction:column;perspective:900px;gap:7px;height:440px;overflow-y:auto;padding:8px 18px 20px 8px}.tape,.tape:nth-child(even){display:grid;grid-template-columns:78px 1fr auto;grid-template-rows:1fr 1fr;align-items:center;flex:none;width:100%;height:72px;margin:0;padding:6px 12px 6px 5px;border:1px solid #855938;border-left:9px solid #14dcf5;background:linear-gradient(90deg,#392416,#17131a 70%);box-shadow:8px 5px 12px #0009;transform:rotateX(-5deg) translateZ(-15px);filter:brightness(.82);text-align:left}.tape:focus,.tape:hover{transform:rotateX(0) translateZ(65px) scale(1.025);border:3px solid #efff1c;border-left-width:9px;filter:none}.tape img{grid-row:1/3;width:66px;height:56px;object-fit:cover;object-position:20% center;margin-right:12px;border:1px solid #f3c55b}.tape b{padding:0;font-size:17px}.tape small{color:#c8b89f}.tape i{grid-column:3;grid-row:1/3;background:#66ff9e;color:#07130c;padding:7px 10px;font-style:normal;font-weight:800}.selection{height:440px;border:1px solid #12dff9;border-radius:18px;padding:18px;background:linear-gradient(145deg,#11123b,#070a1d);display:grid;grid-template-columns:210px 1fr;gap:22px;box-shadow:0 0 36px #00c8ff18 inset}.selection>img{width:210px;height:315px;object-fit:cover;border:2px solid #18dcf4;border-radius:9px;box-shadow:16px 18px 28px #000b}.selection h2{color:#fff22d;font-size:29px;margin-top:8px}.selection p{line-height:1.55;min-height:115px}.selection button{width:100%;padding:14px;background:#a94d06;color:#fff1a0;border:2px solid #ffa20c;border-radius:7px;font-weight:900}.selection small{display:block;color:#8d829f;margin-top:12px}header{position:sticky;top:0;z-index:8;background:#070817eF;backdrop-filter:blur(18px);box-shadow:0 12px 35px #0008}.brand-lockup{display:flex;align-items:center;gap:13px}.brand-lockup img{width:57px;height:57px;object-fit:contain;filter:drop-shadow(0 0 16px #13dfff66)}.brand-lockup h1{font-size:25px}.brand-lockup small{color:#57edff;letter-spacing:3px}.hero{position:relative;min-height:230px;display:flex;align-items:center;justify-content:space-between;overflow:hidden;margin-bottom:30px;padding:36px 42px;border:1px solid #652e9e;border-radius:22px;background:radial-gradient(circle at 78% 35%,#e12b8d55,transparent 25%),linear-gradient(120deg,#161149,#090a20 58%,#1d0929);box-shadow:0 25px 70px #0008}.hero::after{content:"";position:absolute;right:-70px;width:350px;height:350px;border:45px solid #11dcff1c;border-radius:50%;box-shadow:0 0 0 35px #fd2aa214}.eyebrow{color:#58f4ff;font-weight:900;letter-spacing:3px}.hero h2{font-size:46px;line-height:1.02;margin:10px 0;color:#fff}.hero p{max-width:650px;color:#bdc6dc}.signal-card{position:relative;z-index:1;display:grid;place-items:center;min-width:180px;height:130px;border:1px solid #ff42c8;border-radius:18px;background:#0b0924cc}.signal-card b{font-size:34px;color:#78ff9d}.signal-card span{color:#ffdc3f;letter-spacing:2px}.section-heading{display:flex;justify-content:space-between;align-items:end;margin-top:14px}.section-heading small{color:#8c96b8}.creator,.channel{background:linear-gradient(145deg,#1b1840,#101128);border-color:#403a71;box-shadow:0 12px 30px #0006;transition:.18s transform,.18s border-color}.creator:hover,.creator:focus,.channel:hover,.channel:focus{transform:translateY(-5px);border-color:#45eaff}.wrap{max-width:1600px;margin:auto}@media(max-width:900px){.vault-layout{grid-template-columns:1fr}.selection{display:none}.hero{padding:28px}.hero h2{font-size:34px}.signal-card{display:none}.brand-lockup small,.tag{display:none}}</style><header><div class="brand-lockup"><img src="/app-icon.png" alt=""><div><h1>CHANNELFORGE TV</h1><small>THE COMMUNITY DIAL</small></div></div><span class="tag">REWIND CINEMA</span><button id="update" class="update">__VERSION_LABEL__</button></header><aside id="update-panel" class="update-panel" hidden><h3>CHANNELFORGE TV UPDATE</h3><p id="update-message">Checking GitHub Releases…</p><progress id="update-progress" max="100" value="0"></progress><small id="update-bytes"></small><button id="restart-update" class="primary" hidden>OPEN VERIFIED UPDATE</button><button id="dismiss-update">NOT NOW</button></aside><main class="wrap"><section class="hero"><div><span class="eyebrow">COMMUNITY CHANNELS • ON DEMAND</span><h2>Turn the dial.<br>Find something unforgettable.</h2><p>Jump into live creator channels or browse every connected movie shelf from one cinematic TV interface.</p></div><div class="signal-card"><b>● LIVE</b><span>PUBLIC GUIDE</span></div></section><div class="section-heading"><h2>CREATOR STUDIOS</h2><small>Choose a studio to tune its channels and movies</small></div><div id="creators" class="creators"><span class="empty">Connecting to the public directory…</span></div><div class="section-heading"><h2 class="cyan">LIVE CHANNELS</h2><small>Select a channel to start watching</small></div><div id="live" class="live"></div><div class="section-heading"><h2 class="pink">REWIND CINEMA</h2><small>BROWSE THE MOVIE SHELF</small></div><nav class="categories"><span>CONTINUE WATCHING</span><span>80S BLOCKBUSTERS</span><span>90S ESSENTIALS</span><span>CREATOR PICKS</span></nav><div class="vault-layout"><div id="vault" class="vault"></div><aside id="selection" class="selection"><span class="empty">Choose a movie to see its details.</span></aside></div></main><video id="player" controls autoplay></video><button id="close" class="close">BACK TO REWIND CINEMA</button><script src="/hls.js"></script><script>
 const $=s=>document.querySelector(s), esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let hls,vaultItems=[],vaultVisible=[],vaultRenderCount=0,vaultSearch='',vaultFilter='all',vaultGenre='all',vaultRating='all',vaultSort='title',allCreators=[],liveChannels=[],activeStudio='all',guideSearch='',selectedCreator=null,liveMode=false,guideWindowOffset=0,activeStreamUrl='',activeMedia=null,playerMini=false,favoriteChannels=readFavorites('cf-favorite-channels'),favoriteCreators=readFavorites('cf-favorite-creators');
 async function creatorResponse(url, scan=false, signal){
-    const response=await fetch('/proxy?url='+encodeURIComponent(url)+(scan?'&scan=1':''),{signal});
+    const response=await fetch('/proxy?url='+encodeURIComponent(url)+(scan?'&scan=1':''),{signal,cache:'no-store'});
     if(!response.ok)throw Error(await response.text());
     return response;
 }
@@ -516,16 +516,27 @@ function programStartTime(program){
     const start=Date.parse(program.start);
     return Number.isFinite(start)?guideTime.format(start):'';
 }
+function guideDisplayPrograms(channel,moment,count=8){
+    const real=(channel.programs||[]).filter(program=>isGuideProgram(program)&&Number.isFinite(Date.parse(program.start))&&Number.isFinite(Date.parse(program.stop)));
+    const scheduled=programAt(channel,moment);
+    const current=isGuideProgram(scheduled)?scheduled:null;
+    const future=real.filter(program=>Date.parse(program.start)>moment);
+    if(current)return [current,...future].slice(0,count);
+    if(scheduled?.type==='interstitial'){
+        const previous=real.filter(program=>Date.parse(program.stop)<=moment).at(-1);
+        if(previous&&future.length&&Date.parse(future[0].start)-Date.parse(previous.stop)<=120000)
+            return [previous,...future].slice(0,count);
+    }
+    return future.slice(0,count);
+}
 function renderCompactGuide(channels,now,moment,tuned){
     const guide=$('#tv-guide');
     const rows=document.createDocumentFragment();
     const focused=document.activeElement?.closest('.compact-guide-row');
     const focusedIndex=focused?[...focused.querySelectorAll('button')].indexOf(document.activeElement):-1;
     for(const [index,channel] of channels.entries()){
-        const scheduled=programAt(channel,moment);
-        const current=isGuideProgram(scheduled)?scheduled:null;
-        const upcoming=(channel.programs||[]).filter(program=>isGuideProgram(program)&&Date.parse(program.start)>moment);
-        const programs=[current,...upcoming.slice(0,7)];
+        const programs=guideDisplayPrograms(channel,moment);
+        const current=programs[0];
         const columnLabels=[guideWindowOffset?'At selected time':'On Now','Up Next','Later','Later 2','Later 3','Later 4','Later 5','Later 6'];
         const art=channelArt(channel,current), row=document.createElement('section');
         row.className='compact-guide-row'+(tuned?.stream_url===channel.stream_url?' tuned':'');
@@ -537,8 +548,7 @@ function renderCompactGuide(channels,now,moment,tuned){
             +columnLabels.map((label,index)=>{const program=programs[index];return program?'<button type="button" class="compact-program" data-program="'+index+'" title="'+esc(program.title)+'"><small>'
                 +label+'</small><b>'+esc(programSeries(program))+'</b>'
                 +(index===0&&!guideWindowOffset?'<span class="compact-air-time"><time>'+esc(programStartTime(program))+'</time><progress max="100" value="'+programProgress(program,now)+'" aria-label="Program progress"></progress></span>'
-                    :'<time>'+esc([programStartTime(program),programDetails(program)].filter(Boolean).join(' · '))+'</time>')+'</button>':'<span class="compact-program"><small>'
-                +label+'</small><time>—</time></span>'}).join('')
+                    :'<time>'+esc([programStartTime(program),programDetails(program)].filter(Boolean).join(' · '))+'</time>')+'</button>':index===programs.length?'<span class="compact-guide-gap" style="--missing-columns:'+(8-index)+'">Later schedule unavailable</span>':''}).join('')
             +'<div class="compact-actions"><button type="button" aria-label="Watch '+esc(channel.name)+'">▶ Watch Live</button></div>';
         watchArtwork(row.querySelector('img'),channel.logo_url);
         const favoriteButton=row.querySelector('.compact-favorite'),watch=row.querySelector('.compact-actions button');
@@ -631,6 +641,7 @@ function showProgramInfo(channel,program){
 }
 let directoryScan=null, pendingGuideRender=0;
 const channelsByStudio=new Map();
+const studioGuideStates=new Map();
 const unreachableStudioOrigins=new Set();
 function refreshGuideFromStudios(){
     const winners=new Map();
@@ -809,13 +820,16 @@ function studioGuideRows(creator,value){
         })).filter(channel=>channel.stream_url);
 }
 async function scanStudio(creator,renderGuide=true){
-    let channels;
+    const previousState=studioGuideStates.get(creator.playlist_url)||{};
+    const generation=(previousState.generation||0)+1;
+    studioGuideStates.set(creator.playlist_url,{...previousState,generation});
+    let channels, revision;
     if(creator.status_url){
         try{
             const address=new URL(creator.status_url);
             address.searchParams.set('guide','extended');
             const value=await readStudioGuide(address.href,true);
-            if(Array.isArray(value?.channels))channels=studioGuideRows(creator,value);
+            if(Array.isArray(value?.channels)){channels=studioGuideRows(creator,value);revision=value.guide_revision;}
         }catch(_error){}
     }
     if(!channels){
@@ -832,16 +846,39 @@ async function scanStudio(creator,renderGuide=true){
             });
         }catch(_error){}
     }
+    if(studioGuideStates.get(creator.playlist_url)?.generation!==generation)return channelsByStudio.get(creator.playlist_url)||[];
     if(!creator.local){
         if(channels)unreachableStudioOrigins.delete(creator.playlist_url);
         else unreachableStudioOrigins.add(creator.playlist_url);
     }
     channels??=[];
     if(allCreators.some(c=>c.playlist_url===creator.playlist_url)){
+        studioGuideStates.set(creator.playlist_url,{generation,revision:revision||previousState.revision});
         channelsByStudio.set(creator.playlist_url,channels);
         if(renderGuide)refreshGuideFromStudios();
     }
     return channels;
+}
+let guideRevisionPoll=null;
+async function pollGuideRevisions(){
+    if(document.hidden||directoryScan||guideRevisionPoll)return;
+    guideRevisionPoll=(async()=>{
+        const pending=allCreators.filter(creator=>creator.status_url&&studioGuideStates.get(creator.playlist_url)?.revision);
+        let next=0;
+        await Promise.all(Array.from({length:Math.min(4,pending.length)},async()=>{
+            while(next<pending.length){
+                const creator=pending[next++];
+                try{
+                    const address=new URL(creator.status_url);
+                    address.searchParams.set('guide','revision');
+                    const value=await readStudioGuide(address.href,true);
+                    const known=studioGuideStates.get(creator.playlist_url)?.revision;
+                    if(value.guide_revision&&known&&value.guide_revision!==known)await scanStudio(creator);
+                }catch(_error){}
+            }
+        }));
+    })().finally(()=>{guideRevisionPoll=null});
+    return guideRevisionPoll;
 }
 async function refreshDirectory(){
     const button=$('#scan-channels'), status=$('#scan-status');
@@ -1897,6 +1934,7 @@ $('#vault').addEventListener('scroll',event=>{
     if(vaultRenderCount<vaultVisible.length)appendVaultBatch();
     else if(!shelf.querySelector('.vault-retry'))loadMoreMovies();
 },{passive:true});
+setInterval(pollGuideRevisions,15000);
 setInterval(()=>{if(!document.hidden)scanChannels()},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)scanChannels()});
 $('#close').onclick=closeVideoView;
 $('#cinema-studio-select').onchange=event=>selectCinemaStudio(allCreators.find(creator=>creator.playlist_url===event.target.value));
@@ -2357,7 +2395,7 @@ function showScreen(name){
     document.body.classList.toggle('home-mode',name==='home');
     document.body.classList.toggle('cinema-mode',name==='cinema');
     if(name==='home')renderHome();
-    if(name==='live')renderLiveGuide();
+    if(name==='live'){renderLiveGuide();scanChannels();}
     if(name==='continue')renderContinueWatching();
     if(name==='cinema'&&selectedCreator)studio(selectedCreator);
     const closeDrawer=narrowNavigation.matches&&document.body.classList.contains('menu-open');
@@ -2631,7 +2669,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if parsed.path == "/proxy":
                 query = parse_qs(parsed.query)
                 url = approved_content_url(query.get("url", [""])[0])
-                request = urllib.request.Request(url, headers={"User-Agent": f"ChannelForge-TV/{VERSION}", "Accept-Encoding": "gzip"})
+                request_headers = {"User-Agent": f"ChannelForge-TV/{VERSION}", "Accept-Encoding": "gzip"}
+                if query.get("scan") == ["1"]:
+                    request_headers["Cache-Control"] = "no-cache"
+                request = urllib.request.Request(url, headers=request_headers)
                 timeout = 6 if query.get("scan") == ["1"] else 20
                 limit = 64 * 1024 * 1024
                 with urllib.request.urlopen(request, timeout=timeout) as response:

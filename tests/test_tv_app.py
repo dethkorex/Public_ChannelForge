@@ -531,7 +531,7 @@ const assert = require('node:assert/strict');
 const previous = 'https://old.studio.example', current = 'https://new.studio.example';
 const creator = {id:'studio', name:'Studio', status_url:current+'/api/public/channels',
     playlist_url:current+'/exports/channels.m3u', vault_url:current+'/api/public/vault'};
-const allCreators = [creator], channelsByStudio = new Map();
+const allCreators = [creator], channelsByStudio = new Map(), studioGuideStates = new Map();
 const unreachableStudioOrigins = new Set();
 let mode = 'guide-down';
 const refreshGuideFromStudios = () => {};
