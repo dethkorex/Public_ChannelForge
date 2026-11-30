@@ -38,7 +38,7 @@ class ChannelRestartTests(unittest.TestCase):
                 self.assertTrue(result["restarted"])
                 saved = result["channel"]
                 self.assertEqual(saved["items"], row["items"])
-                self.assertEqual(saved["playback_mode"], mode)
+                self.assertEqual(saved["playback_mode"], "shuffle_in_order" if mode == "shuffle" else mode)
                 self.assertEqual(saved["number"], row["number"])
                 self.assertNotEqual(saved["schedule_anchor"], row["schedule_anchor"])
                 self.assertNotEqual(result["guide_revision"], before)
@@ -68,6 +68,50 @@ class ChannelRestartTests(unittest.TestCase):
             self.assertEqual(feed.sequence, 25)
             self.assertIn("viewer", feed.viewers)
             self.assertEqual(len(app.LIVE_PLAYOUT), 1)
+
+    def test_upgrade_retires_persisted_shuffle_once_without_touching_registration_or_other_channels(self):
+        items = [dict(id=str(ep), key=f"/library/metadata/{ep}", title=f"Episode {ep}", series="A", type="episode",
+                      season=1, episode=ep, duration_ms=1800000) for ep in (6, 1, 2)]
+        items += [dict(id=str(year), key=f"/library/metadata/{year}", title=f"Film {year}", type="movie", year=year,
+                       duration_ms=7200000) for year in (2025, 1999)]
+        old = dict(id="legacy", name="Legacy", number="1", items=items, playback_mode="shuffle", shuffle_seed="a"*16,
+                   lineup_seed="b"*16, schedule_anchor="2026-01-01T00:00:00+00:00", repeat_on_air=True, branding={"enabled":False})
+        other = {**old,"id":"unrelated","number":"2","playback_mode":"custom"}
+        app.atomic_json(app.CHANNELS_FILE,[old,other])
+        app.persistent_client_identifier()
+        settings = app.CONFIG_FILE.read_bytes()
+        app.PUBLISH_CHANGED.clear()
+        with mock.patch.object(app,"start_ffmpeg_session") as encode:
+            app.ensure_files()
+            encode.assert_not_called()
+        saved, unchanged = app.channels()
+        self.assertEqual(saved["playback_mode"],"mixed_rotation")
+        self.assertEqual(saved["mixed_rotation_version"],app.MIXED_ROTATION_VERSION)
+        self.assertEqual(saved["items"],items)
+        self.assertEqual(saved["lineup_seed"],old["lineup_seed"])
+        self.assertNotIn("shuffle_seed",saved)
+        self.assertEqual(unchanged,other)
+        self.assertEqual(app.CONFIG_FILE.read_bytes(),settings)
+        self.assertTrue(app.PUBLISH_CHANGED.is_set())
+        lineup=app.scheduled_items(saved)
+        self.assertEqual(lineup[0]["episode"],1)
+        self.assertEqual([i["episode"] for i in lineup if i.get("series")],[1,2,6])
+        self.assertEqual([i["year"] for i in lineup if i.get("type")=="movie"],[1999,2025])
+        app.ensure_files()
+        self.assertEqual(app.channels()[0],saved)
+
+    def test_restart_also_repairs_a_legacy_channel_without_requiring_startup_migration(self):
+        for movies in (False, True):
+            with self.subTest(movies=movies):
+                items=[dict(id=str(ep),title=f"Episode {ep}",series="Show",type="episode",season=1,episode=ep) for ep in (5,1,2)]
+                if movies:items.append(dict(id="film",title="Film",type="movie",year=2000))
+                old=dict(id="legacy",name="Legacy",number="1",items=items,playback_mode="shuffle",shuffle_seed="a"*16,
+                         schedule_anchor="2026-01-01T00:00:00+00:00",repeat_on_air=True,branding={"enabled":False})
+                app.atomic_json(app.CHANNELS_FILE,[old])
+                saved=app.update_channel_run("legacy","refresh")
+                self.assertEqual(saved["playback_mode"],"mixed_rotation" if movies else "shuffle_in_order")
+                self.assertEqual(app.schedule_position(saved)["item"]["episode"],1)
+                self.assertEqual(saved["items"],items)
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required")
     def test_real_live_encoder_restarts_at_episode_one_with_monotonic_hls(self):

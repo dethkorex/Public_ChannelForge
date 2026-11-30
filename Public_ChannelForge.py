@@ -54,7 +54,7 @@ from windows_distribution import clean_windows_update_cache, published_hash, rel
 
 APP_NAME = "Public_ChannelForge"
 APP_TITLE = "ChannelForge Studio"
-VERSION = "4.6.16"
+VERSION = "4.6.17"
 DISCOVERY_VERSION = VERSION.partition("-")[0]
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8787
@@ -852,6 +852,22 @@ def has_guide_programming(channel, moment=None):
     return bool(channel.get("items")) and not any(prohibited_adult_media(item) for item in channel.get("items", [])) and not run_finished(channel, moment)
 
 
+def replacement_shuffle_mode(items):
+    # Mixed/movie channels need release-ordered movie slots, not movie blocks
+    # shuffled ahead of every show's opening episode.
+    return "mixed_rotation" if any(not (item.get("series") or item.get("type") == "episode") for item in items) else "shuffle_in_order"
+
+
+def retire_shuffle_preset(channel):
+    if channel.get("playback_mode") != "shuffle":
+        return False
+    channel["playback_mode"] = replacement_shuffle_mode(channel.get("items", []))
+    if channel["playback_mode"] == "mixed_rotation":
+        channel["mixed_rotation_version"] = MIXED_ROTATION_VERSION
+    channel.pop("shuffle_seed", None)
+    return True
+
+
 def update_channel_run(channel_id, action):
     if action not in {"refresh", "shuffle", "reair"}:
         raise ValueError("Unknown channel action.")
@@ -865,6 +881,7 @@ def update_channel_run(channel_id, action):
         if action == "shuffle" and channel.get("playback_mode") == "custom":
             raise ValueError("Maximum customization uses the exact order saved in the channel builder.")
         backup_state("restart channel" if action != "shuffle" else "reshuffle channel")
+        retire_shuffle_preset(channel)
         if action == "shuffle":
             previous_order = scheduled_items(channel)
             for _ in range(16):
@@ -2113,6 +2130,8 @@ def clean_channel(payload: dict, existing_id: str = "") -> dict:
     if ceiling and any(not 0 < media_rating_level(item["content_rating"]) <= ceiling for item in normalized):
         raise ValueError(f"A {channel_rating} channel can only contain titles with a known rating of {channel_rating} or lower.")
     mode = str(payload.get("playback_mode", "ordered"))
+    if mode == "shuffle":
+        mode = replacement_shuffle_mode(normalized)
     if mode not in {"custom", "ordered", "shuffle", "shuffle_in_order", "mixed_rotation", "franchise_rotation", "marathon", "franchise"}:
         raise ValueError("Unsupported playback preset. Update Studio and reopen the channel builder before saving.")
     if mode == "franchise_rotation":
@@ -2146,6 +2165,8 @@ def save_channel(payload: dict, channel_id: str = "") -> dict:
         if channel_id and not previous:
             raise ValueError("Channel not found.")
         if previous:
+            if previous.get("playback_mode") == "shuffle":
+                payload["restore_preset"] = True
             if not payload.get("schedule_anchor"):
                 payload["schedule_anchor"] = previous.get("schedule_anchor")
             payload.setdefault("channel_rating", previous.get("channel_rating", ""))
@@ -6234,7 +6255,13 @@ def ensure_files() -> None:
     else:
         migrated = channels()
         changed = False
+        if any(channel.get("playback_mode") == "shuffle" for channel in migrated):
+            backup_state("replace retired shuffle preset")
         for channel in migrated:
+            if retire_shuffle_preset(channel):
+                now = datetime.now(timezone.utc).isoformat()
+                channel.update(schedule_anchor=now, updated_at=now, repeat_on_air=True, air_until="")
+                changed = True
             if not channel.get("schedule_anchor"):
                 channel["schedule_anchor"] = datetime.now(timezone.utc).replace(second=0, microsecond=0).isoformat()
                 changed = True
@@ -6260,6 +6287,7 @@ def ensure_files() -> None:
                     changed = True
         if changed:
             atomic_json(CHANNELS_FILE, migrated)
+            PUBLISH_CHANGED.set()
     generate_exports()
 
 

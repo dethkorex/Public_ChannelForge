@@ -34,7 +34,7 @@ class GuideUpdateTests(unittest.TestCase):
                 status, result = handler.send_json.call_args.args
                 self.assertEqual(status, 200, result)
                 saved = result["channel"]
-                self.assertEqual(saved["playback_mode"], mode)
+                self.assertEqual(saved["playback_mode"], "mixed_rotation" if mode == "shuffle" else mode)
                 self.assertEqual(saved["id"], current["id"])
                 self.assertNotEqual(result["guide_revision"], before)
                 self.assertTrue(app.PUBLISH_CHANGED.is_set())

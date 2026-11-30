@@ -22,7 +22,7 @@ const nextChannelNumber=()=>String(Math.max(0,...state.channels.map(channel=>Num
 if(window.Hls){Hls.DefaultConfig.manifestLoadingTimeOut=30000;Hls.DefaultConfig.fragLoadingTimeOut=30000}
 async function api(path,options={}){const response=await fetch(path,{headers:{"Content-Type":"application/json"},...options});const data=await response.json();if(!response.ok)throw new Error(data.error||`Request failed (${response.status})`);return data}
 function toast(message,error=false){const el=$("#toast");el.textContent=message;el.className=error?"show error":"show";setTimeout(()=>el.className="",3500)}
-function renderChannels(){const box=$("#channel-list");box.innerHTML=state.channels.length?state.channels.map(c=>{const logo=state.assets.find(a=>a.id===c.logo_asset_id),live=state.now_playing?.[c.id],finished=Date.parse(c.air_until)<=Date.now(),mode={custom:"Maximum customization",ordered:"In order",shuffle:"Shuffled",shuffle_in_order:"Shuffle shows · episodes in order",mixed_rotation:"Shows + movies in release order",franchise_rotation:"Franchise shuffle · finish each series",marathon:"Series marathon",franchise:"Smart franchise timeline"}[c.playback_mode||"ordered"];return `<article class="channel-card" draggable="true" data-channel-card="${c.id}" data-search="${escapeHtml(`${c.name} ${c.number}`.toLowerCase())}">${logo?`<img class="channel-logo-small" src="/user-assets/${encodeURIComponent(logo.filename)}" alt="">`:""}<span class="drag-handle">⋮⋮</span><span class="channel-number">CH ${escapeHtml(c.number)} · ${finished?"OFFLINE":"LIVE"}</span><h3>${escapeHtml(c.name)}</h3><p class="meta">${finished?"Lineup finished":live?`Now playing: ${escapeHtml(live.title)}`:`${c.items.length} titles in rotation`} · ${mode}</p><div class="actions"><button data-edit="${c.id}">Edit</button><button class="danger" data-delete="${c.id}">Delete</button><button class="primary" data-channel-action="refresh" data-id="${c.id}" title="Restart from the beginning of the saved preset and update the public TV guide">Restart channel</button></div></article>`}).join(""):`<div class="empty">No channels yet. Add a local folder or connect Plex in Media Sources, then create your first channel.</div>`}
+function renderChannels(){const box=$("#channel-list");box.innerHTML=state.channels.length?state.channels.map(c=>{const logo=state.assets.find(a=>a.id===c.logo_asset_id),live=state.now_playing?.[c.id],finished=Date.parse(c.air_until)<=Date.now(),mode={custom:"Maximum customization",ordered:"In order",shuffle:"Retired preset · restart to update episode order",shuffle_in_order:"Shuffle shows · episodes in order",mixed_rotation:"Shows + movies in release order",franchise_rotation:"Franchise shuffle · finish each series",marathon:"Series marathon",franchise:"Smart franchise timeline"}[c.playback_mode||"ordered"];return `<article class="channel-card" draggable="true" data-channel-card="${c.id}" data-search="${escapeHtml(`${c.name} ${c.number}`.toLowerCase())}">${logo?`<img class="channel-logo-small" src="/user-assets/${encodeURIComponent(logo.filename)}" alt="">`:""}<span class="drag-handle">⋮⋮</span><span class="channel-number">CH ${escapeHtml(c.number)} · ${finished?"OFFLINE":"LIVE"}</span><h3>${escapeHtml(c.name)}</h3><p class="meta">${finished?"Lineup finished":live?`Now playing: ${escapeHtml(live.title)}`:`${c.items.length} titles in rotation`} · ${mode}</p><div class="actions"><button data-edit="${c.id}">Edit</button><button class="danger" data-delete="${c.id}">Delete</button><button class="primary" data-channel-action="refresh" data-id="${c.id}" title="Restart from the beginning of the saved preset and update the public TV guide">Restart channel</button></div></article>`}).join(""):`<div class="empty">No channels yet. Add a local folder or connect Plex in Media Sources, then create your first channel.</div>`}
 function builderIsOpen(){return $("#channel-builder").classList.contains("active")}
 function showView(view) {
   const building = view === "channel-builder";
@@ -973,7 +973,6 @@ let lineupReordered = false;
 const presetDescriptions = {
   custom: "Place individual episodes and movies in the exact order you want. Rearrange the selection using drag and drop or arrow buttons.",
   ordered: "Plays the selected titles in the order shown in your lineup.",
-  shuffle: "Mixes every individual episode and movie.",
   shuffle_in_order: "Rotates between shows while advancing each show’s episodes in order.",
   mixed_rotation: "Variety rotation: one episode per available show, in season/episode order. Movies keep their original release order while their insertion points are mixed between episodes throughout the lineup. Tied or missing movie dates keep selection order. Starts with the earliest selected regular episode, normally S1E1.",
   franchise_rotation: "Shuffles between franchise groups. Within each group, finish the earlier TV series before starting the next one; episodes stay in order and movies follow release dates. Click Review franchise groups to confirm or change suggestions. This uses release chronology, not guessed story chronology.",
@@ -1035,17 +1034,10 @@ async function openChannel(channel = null) {
   $("#broadcast-height").value = String(channel?.broadcast_height ?? 720);
   $("#broadcast-kbps").value = String(channel?.broadcast_kbps ?? 2500);
   const preset = $("#playback-mode");
-  preset.querySelector("[data-legacy-preset]")?.remove();
   if (channel?.playback_mode === "shuffle") {
-    const legacy = document.createElement("option");
-    legacy.value = "shuffle";
-    legacy.textContent = "Existing shuffled lineup";
-    legacy.hidden = true;
-    legacy.disabled = true;
-    legacy.dataset.legacyPreset = "true";
-    preset.append(legacy);
-  }
-  preset.value = channel?.playback_mode || "ordered";
+    preset.value = channel.items.some(item => !(item.series || item.type === "episode")) ? "mixed_rotation" : "shuffle_in_order";
+    restorePresetOnSave = true;
+  } else preset.value = channel?.playback_mode || "ordered";
   $("#franchise-order").value = channel?.franchise_order || "release";
   updatePresetDescription();
   const branding=channel?.branding || {enabled:!channel, seconds:18, style:"studio", ambience:channel?"silent":"soft-synth"};

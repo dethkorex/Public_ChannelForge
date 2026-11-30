@@ -570,14 +570,14 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(position["item"]["title"], "Second")
         self.assertEqual(position["offset_ms"], 150000)
 
-    def test_shuffle_lineup_is_stable(self):
+    def test_retired_shuffle_movie_preset_uses_stable_release_order(self):
         channel = app.clean_channel({"name": "Mix", "number": "4", "playback_mode": "shuffle", "items": [
-            {"id": str(index), "title": f"Title {index}", "duration_ms": 60000} for index in range(8)
+            {"id": str(index), "title": f"Title {index}", "year": str(2020-index), "duration_ms": 60000} for index in range(8)
         ]})
+        self.assertEqual(channel["playback_mode"], "mixed_rotation")
         first = [item["id"] for item in app.scheduled_items(channel)]
-        second = [item["id"] for item in app.scheduled_items(channel)]
-        self.assertEqual(first, second)
-        self.assertNotEqual(first, [str(index) for index in range(8)])
+        self.assertEqual(first, [str(index) for index in reversed(range(8))])
+        self.assertEqual(first, [item["id"] for item in app.scheduled_items(channel)])
 
     def test_marathon_shuffles_series_but_keeps_episodes_in_order(self):
         items = [
