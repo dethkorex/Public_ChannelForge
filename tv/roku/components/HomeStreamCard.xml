@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="HomeStreamCard" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="paint" />
+    <field id="itemHasFocus" type="boolean" onChange="paint" />
+    <field id="width" type="float" value="290" onChange="paint" />
+    <field id="height" type="float" value="140" onChange="paint" />
+  </interface>
+  <script type="text/brightscript" uri="HomeStreamCard.brs" />
+  <children>
+    <Rectangle id="body" translation="[2,2]" color="0x152239ff" />
+    <Poster id="art" translation="[2,2]" loadDisplayMode="scaleToZoom" />
+    <Rectangle id="shade" color="0x071321dd" />
+    <Label id="title" color="0xffffffff"><Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="24" /></Label>
+    <Label id="caption" color="0xbcd0e8ff"><Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="20" /></Label>
+    <Rectangle id="track" height="4" color="0x455570ff" />
+    <Rectangle id="progress" height="4" color="0xf338deff" />
+    <Label id="play" text="▶" color="0x71f3ffff" width="28" height="27"><Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="24" /></Label>
+    <Poster id="outline" uri="pkg:/images/card-frame.9.png" />
+  </children>
+</component>

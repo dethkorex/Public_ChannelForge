@@ -232,6 +232,15 @@ sub main()
   m.sideItems.focused = false
   m.homeWatch = focusTarget(true)
   m.homeLive = focusTarget(false)
+  ranked = rankHomeRows([{url:"quiet",homeScore:0},{url:"popular",homeScore:7}],"url","seed",{})
+  verify(ranked[0].url = "popular", "Measured community plays lead the initial Home picks")
+  held = {quiet:0,popular:1}
+  stable = rankHomeRows([{url:"popular",homeScore:999},{url:"quiet",homeScore:0}],"url","seed",held)
+  verify(stable[0].url = "quiet", "Later popularity refresh cannot move the user's Home selection")
+  campaign = {creator_id:"studio",channel_id:"christmas",ends_at:"2026-12-26T04:00:00Z",ends_at_epoch_ms:1000000.0}
+  holiday = {sourceStudioId:"studio",channelId:"christmas"}
+  verify(homeCampaignChannel([holiday],[campaign],999) <> invalid,"Christmas is promoted through Christmas Day")
+  verify(homeCampaignChannel([holiday],[campaign],1000) = invalid,"Cached Christmas campaign expires automatically")
   verify(onKeyEvent("left", true) and m.sideItems.focused, "Left from Watch Live reaches the sidebar")
   verify(onKeyEvent("back", true) and m.top.exitRequested, "Back from Home requests a normal app exit")
   movieUrl = "https://relay.example/studio/" + String(16, "a") + "/vault/" + String(24, "b") + ".m3u8"

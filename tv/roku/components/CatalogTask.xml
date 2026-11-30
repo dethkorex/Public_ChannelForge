@@ -6,6 +6,7 @@
     <field id="previousRows" type="array"/>
     <field id="hasPrevious" type="boolean"/>
     <field id="rows" type="array"/>
+    <field id="homeCampaigns" type="array"/>
     <field id="stale" type="boolean"/>
     <field id="content" type="node"/>
   </interface>

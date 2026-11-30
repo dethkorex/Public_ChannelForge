@@ -36,7 +36,7 @@ def verify_build(root):
     modules = tv.open_embedded_archive("PYZ.pyz").toc
     for module in ("webview", "windows_distribution", "release_metadata"):
         assert module in modules, module
-    for relative in ("hls.min.js", "cinema.css", "playback-diagnostics.js"):
+    for relative in ("hls.min.js", "cinema.css", "playback-diagnostics.js", "home-discovery.js", "home-screen.js", "home-screen.css"):
         assert tv.extract("web\\" + relative) == (root / "web" / relative).read_bytes(), relative
     for relative in ("cinema-cassette-case.png",):
         assert tv.extract("assets\\" + relative) == (root / "assets" / relative).read_bytes(), relative

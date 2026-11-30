@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="HomeCategory" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="paint" />
+    <field id="itemHasFocus" type="boolean" onChange="paint" />
+  </interface>
+  <script type="text/brightscript" uri="HomeCategory.brs" />
+  <children>
+    <Poster id="frame" width="208" height="60" uri="pkg:/images/button-normal.9.png" />
+    <Label id="icon" translation="[12,10]" width="60" height="36" color="0xf276e3ff" vertAlign="center"><Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="21" /></Label>
+    <Label id="label" translation="[72,10]" width="128" height="36" color="0xf1f7ffff" vertAlign="center"><Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="23" /></Label>
+  </children>
+</component>

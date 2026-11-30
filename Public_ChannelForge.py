@@ -50,11 +50,12 @@ from linux_runtime import (
 from collections import deque
 from release_metadata import read_latest_release, version_tuple
 import studio_branding
+from community_activity import ActivityCounts
 from windows_distribution import clean_windows_update_cache, published_hash, relay_process_job, verified_windows_setup, windows_setup_asset, windows_update_cache
 
 APP_NAME = "Public_ChannelForge"
 APP_TITLE = "ChannelForge Studio"
-VERSION = "4.6.19"
+VERSION = "4.6.20"
 DISCOVERY_VERSION = VERSION.partition("-")[0]
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8787
@@ -109,6 +110,7 @@ def app_dir() -> Path:
 
 
 DATA_DIR = app_dir()
+COMMUNITY_ACTIVITY = ActivityCounts(DATA_DIR / "community-activity.sqlite3")
 CONFIG_FILE = DATA_DIR / "config.json"
 JELLYFIN_FILE = DATA_DIR / "jellyfin-connections.json"
 CHANNELS_FILE = DATA_DIR / "channels.json"
@@ -3839,6 +3841,9 @@ def record_movie_viewer(session, viewer, now):
     if len(viewers) >= 2048:
         viewers.pop(next(iter(viewers)))
     viewers[viewer] = now
+    identity = str(session.get("channel_id", ""))
+    if identity.startswith("vault-"):
+        COMMUNITY_ACTIVITY.record("movie", identity[6:], viewer)
 
 
 def movie_activity():
@@ -4648,6 +4653,8 @@ class LivePlayout:
                 raise EncoderCapacityError(self.capacity_error)
             if self.error or not self.segments:
                 raise ValueError("The channel could not prepare its next program.")
+            if self.channel_id:
+                COMMUNITY_ACTIVITY.record("live", self.channel_id, viewer)
             version = (self.segments[0][0], self.segments[-1][0], self.finished)
             cached = self.playlist_cache.get(variant)
             if cached and cached[0] == version:
@@ -5159,6 +5166,7 @@ def public_movie(base: str, item_id: str, section: str, item: dict) -> dict:
         "thumbnail_url": poster_url.replace("&size=poster", "&size=mini"),
         "duration_ms": item.get("duration_ms", 1800000),
         "added_at": movie_added_at(item),
+        "audience": {"recent_plays": COMMUNITY_ACTIVITY.snapshot()[1].get(item_id, 0)},
     }
 
 
@@ -5179,6 +5187,8 @@ def search_public_vault(base: str, query: dict, offset: int, limit: int) -> dict
     genre, rating = value("genre").casefold(), value("rating")
     kids_only = value("kids_only") == "1"
     order = value("sort", "title")
+    recent_plays = COMMUNITY_ACTIVITY.snapshot()[1] if order == "popular" else {}
+    discovery_seed = value("seed")[:64]
     genres, ratings, matches = set(), set(), []
     for record in unique_vault_movies():
         item = record[2]
@@ -5198,8 +5208,10 @@ def search_public_vault(base: str, query: dict, offset: int, limit: int) -> dict
             text = " ".join([title, item_year, *item_genres, str(item.get("summary") or ""), str(item.get("library") or "")]).casefold()
             if not all(term in text for term in terms):
                 continue
-        priority = -movie_added_at(item) if order == "added" else -year if order == "newest" else (year or 10000) if order == "oldest" else 0
-        matches.append(((priority, title, record[0]), record))
+        priority = (-recent_plays.get(record[0], 0) if order == "popular" else -movie_added_at(item) if order == "added"
+                    else -year if order == "newest" else (year or 10000) if order == "oldest" else 0)
+        tie = hashlib.sha256(f"{discovery_seed}:{record[0]}".encode()).hexdigest() if discovery_seed and order in {"popular", "discover"} else title
+        matches.append(((priority, tie, record[0]), record))
     matches.sort(key=lambda match: match[0])
     end = offset + limit
     result = {"items": [public_movie(base, *record) for _, record in matches[offset:end]],
@@ -5260,6 +5272,8 @@ def public_channel_catalog(base: str | None = None, *, extended: bool = False, b
     assets = {item.get("id"): item for item in asset_manifest()}
     result = []
     settings = config()
+    recent_plays = COMMUNITY_ACTIVITY.snapshot()[0]
+    audience = channel_activity()
     jellyfin_sources = {row["id"] for row in jellyfin_connections()}
     def image_url(item: dict, channel: dict, *fields: str, size: str = "") -> str:
         item = item.get("next_program", item)
@@ -5320,6 +5334,8 @@ def public_channel_catalog(base: str | None = None, *, extended: bool = False, b
         result.append({
             "id": str(channel.get("id", "")), "name": str(channel.get("name", "Untitled")),
             "number": str(channel.get("number", "")), "online": online, "state": status,
+            "audience": {"recent_plays": recent_plays.get(channel.get("id"), 0),
+                         "active_viewers": audience.get(channel.get("id"), {}).get("viewers", 0)},
             "channel_rating": rating, "channel_rating_rank": CHANNEL_RATING_LEVELS.get(rating, 0),
             "stream_url": f"{base}/live/{urllib.parse.quote(str(channel.get('id', '')))}.m3u8",
             "air_until": channel.get("air_until", ""),

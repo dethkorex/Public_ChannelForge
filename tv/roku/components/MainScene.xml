@@ -138,42 +138,31 @@
       </Group>
       <Group id="home">
         <Rectangle width="1920" height="972" translation="[0,108]" color="0x060e18ff" />
-        <Poster uri="pkg:/images/button-normal.9.png" translation="[365,120]" width="1530" height="376" />
-        <Poster id="homeArt" uri="" translation="[665,122]" width="1228" height="372" loadDisplayMode="scaleToZoom" loadWidth="1228" loadHeight="372" />
-        <Poster uri="pkg:/images/hero-shade.png" translation="[365,120]" width="1530" height="376" loadDisplayMode="scaleToFill" loadWidth="1280" loadHeight="376" />
-        <Poster uri="pkg:/images/card-focus.9.png" translation="[410,162]" width="171" height="43" />
-        <Label id="homeEyebrow" text="LIVE NOW" translation="[424,171]" width="180" height="35" color="0xf352e8ff">
-          <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="28" />
-        </Label>
-        <Label id="homeTitle" text="Loading channels…" translation="[410,231]" width="850" height="94" color="0xf6f8ffff" wrap="true" numLines="2">
-          <Font role="font" uri="pkg:/fonts/RobotoCondensed-BoldItalic.ttf" size="78" />
-        </Label>
-        <Label id="homeCaption" text="Watch community live channels and explore shared movies." translation="[410,330]" width="800" height="37" color="0xb7cbe4ff">
-          <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="30" />
-        </Label>
-        <ForgeButton id="homeWatch" text="▶ Watch Live" translation="[410,394]" height="58" visible="false" width="195" accent="cyan" />
-        <ForgeButton id="homeLive" text="Open Guide" translation="[616,394]" height="58" width="170" />
-        <Label text="On Now" translation="[388,516]" width="1000" height="34" color="0xffffffff">
-          <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="32" />
-        </Label>
-        <MarkupGrid id="homeChannels" translation="[365,568]" numColumns="5" numRows="1" itemComponentName="HomePreviewCard" itemSize="[290,118]" itemSpacing="[16,0]" drawFocusFeedback="false" />
-        <Label id="homeRewindHeading" text="Recently Added to Rewind" translation="[388,719]" width="1000" height="34" color="0xffffffff">
-          <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="32" />
-        </Label>
-        <MarkupGrid id="homeMovies" translation="[365,769]" numColumns="6" numRows="1" itemComponentName="HomePosterCard" itemSize="[238,122]" itemSpacing="[16,0]" drawFocusFeedback="false" />
-        <ForgeButton id="homeCinema" text="View all ›" translation="[1744,706]" height="58" width="138" />
-        <Label id="homeResumeHeading" visible="false" text="Continue Watching" translation="[388,913]" width="1000" height="34" color="0xffffffff">
-          <Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="32" />
-        </Label>
-        <MarkupGrid id="homeResumes" translation="[365,957]" numColumns="3" numRows="1" itemComponentName="HomePreviewCard" itemSize="[492,104]" itemSpacing="[14,0]" drawFocusFeedback="false" />
-        <ForgeButton id="homeContinue" text="View all ›" translation="[1744,903]" height="48" width="138" visible="false" />
-        <Rectangle id="homeProgressTrack" translation="[418,370]" width="780" height="7" color="0x43556eff" />
-        <Rectangle id="homeProgress" translation="[418,370]" width="0" height="7" color="0xf23bd9ff" />
-        <Rectangle translation="[364,519]" width="7" height="32" color="0xf23bd9ff" />
-        <Rectangle translation="[364,723]" width="7" height="32" color="0xf23bd9ff" />
-        <Rectangle translation="[364,916]" width="7" height="32" color="0xf23bd9ff" id="homeResumeAccent" visible="false" />
-        <Poster uri="pkg:/images/hero-frame.9.png" translation="[365,120]" width="1530" height="376" />
-        <ForgeButton id="homeAllChannels" text="View all ›" translation="[1744,506]" height="58" width="138" />
+        <Poster uri="pkg:/images/button-normal.9.png" translation="[365,120]" width="1530" height="280" />
+        <Poster id="homeArt" translation="[665,122]" width="1228" height="276" loadDisplayMode="scaleToZoom" loadWidth="1228" loadHeight="276" />
+        <Poster uri="pkg:/images/hero-shade.png" translation="[365,120]" width="1530" height="280" loadDisplayMode="scaleToFill" />
+        <Label id="homeEyebrow" text="LIVE NOW · COMMUNITY TV" translation="[406,139]" width="750" height="30" color="0xf77ae6ff"><Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="24" /></Label>
+        <Label id="homeTitle" text="Finding your next favorite…" translation="[406,178]" width="850" height="96" color="0xf6f8ffff" wrap="true" numLines="2"><Font role="font" uri="pkg:/fonts/RobotoCondensed-BoldItalic.ttf" size="52" /></Label>
+        <Label id="homeCaption" translation="[406,276]" width="800" height="31" color="0xb7cbe4ff"><Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="24" /></Label>
+        <Label id="homeSummary" translation="[406,309]" width="850" height="28" color="0xcdd9e8ff"><Font role="font" uri="pkg:/fonts/Roboto-Regular.ttf" size="22" /></Label>
+        <Rectangle id="homeProgressTrack" translation="[410,339]" width="780" height="4" color="0x43556eff" />
+        <Rectangle id="homeProgress" translation="[410,339]" width="0" height="4" color="0xf23bd9ff" />
+        <ForgeButton id="homeWatch" text="▶ Watch Live" translation="[406,350]" height="42" visible="false" width="195" accent="cyan" />
+        <ForgeButton id="homeLive" text="More Info" translation="[616,350]" height="42" width="170" />
+        <Poster uri="pkg:/images/hero-frame.9.png" translation="[365,120]" width="1530" height="280" />
+        <MarkupGrid id="homeCategories" translation="[365,416]" numColumns="7" numRows="1" itemComponentName="HomeCategory" itemSize="[208,60]" itemSpacing="[12,0]" drawFocusFeedback="false" />
+        <Rectangle translation="[365,496]" width="6" height="30" color="0xf23bd9ff" />
+        <Label id="homeLiveHeading" text="Discover Live TV" translation="[388,492]" width="1100" height="34"><Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="30" /></Label>
+        <ForgeButton id="homeAllChannels" text="View all ›" translation="[1744,484]" height="44" width="138" />
+        <MarkupGrid id="homeChannels" translation="[365,534]" numColumns="5" numRows="1" itemComponentName="HomeStreamCard" itemSize="[290,140]" itemSpacing="[16,0]" drawFocusFeedback="false" />
+        <Rectangle translation="[365,694]" width="6" height="30" color="0xf23bd9ff" />
+        <Label id="homeRewindHeading" text="Discover a Movie" translation="[388,690]" width="1100" height="34"><Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="30" /></Label>
+        <ForgeButton id="homeCinema" text="View all ›" translation="[1744,682]" height="44" width="138" />
+        <MarkupGrid id="homeMovies" translation="[365,730]" numColumns="5" numRows="1" itemComponentName="HomeStreamCard" itemSize="[290,140]" itemSpacing="[16,0]" drawFocusFeedback="false" />
+        <Label id="homeResumeHeading" visible="false" text="Continue Watching" translation="[388,888]" width="1000" height="34"><Font role="font" uri="pkg:/fonts/Roboto-Bold.ttf" size="30" /></Label>
+        <Rectangle id="homeResumeAccent" visible="false" translation="[365,892]" width="6" height="30" color="0xf23bd9ff" />
+        <MarkupGrid id="homeResumes" translation="[365,928]" numColumns="3" numRows="1" itemComponentName="HomePreviewCard" itemSize="[492,104]" itemSpacing="[14,0]" drawFocusFeedback="false" />
+        <ForgeButton id="homeContinue" text="View all ›" translation="[1744,880]" height="44" width="138" visible="false" />
       </Group>
       <Group id="continuePage" visible="false">
         <Rectangle width="1920" height="972" translation="[0,108]" color="0x08141eff" />

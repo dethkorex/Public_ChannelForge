@@ -22,6 +22,19 @@ sub init()
   m.homeWatch = m.top.findNode("homeWatch")
   m.homeChannels = m.top.findNode("homeChannels")
   m.homeMovies = m.top.findNode("homeMovies")
+  m.homeCategories = m.top.findNode("homeCategories")
+  categories = CreateObject("roSGNode", "ContentNode")
+  labels = ["Live TV", "Movies", "Anime", "Action", "Comedy", "Kids", "Favorites"]
+  icons = ["TV", "VHS", "ANIME", "FX", "HA!", "KIDS", "FAV"]
+  for index = 0 to labels.Count() - 1
+    item = categories.CreateChild("ContentNode")
+    item.title = labels[index] : item.shortDescriptionLine1 = icons[index]
+  end for
+  m.homeCategories.content = categories
+  m.homeCategories.observeField("itemSelected", "selectHomeCategory")
+  m.homeSeed = Rnd(1000000).ToStr()
+  m.homeLiveRanks = {} : m.homeMovieRanks = {}
+  m.homeCampaigns = []
   m.homeResumes = m.top.findNode("homeResumes")
   m.drawer = m.top.findNode("navigationDrawer")
   m.drawerItems = m.top.findNode("navigationItems")
@@ -104,7 +117,7 @@ sub init()
   selectCatalogPresentation(false, false)
   m.sortByRating = false
   m.navigationTick = m.top.findNode("navigationTick")
-  m.homeLive.observeField("buttonSelected", "openLiveGuide")
+  m.homeLive.observeField("buttonSelected", "showHomeInfo")
   m.homeAllChannels = m.top.findNode("homeAllChannels")
   m.homeAllChannels.observeField("buttonSelected", "openLiveGuide")
   m.homeCinema.observeField("buttonSelected", "openCinema")
@@ -384,14 +397,56 @@ sub toggleChannelFavorite()
   if m.favoritesOnly then showFavorites()
 end sub
 sub watchHomeChannel()
-  cancelDeepLink()
-  m.home.visible = false
-  playChannel(0)
+  if m.homePickUrl <> invalid then playHomeUrl(m.homePickUrl)
 end sub
 sub watchHomeSelection()
+  if m.homeChannels.content = invalid then return
+  row = m.homeChannels.content.GetChild(m.homeChannels.itemSelected)
+  if row <> invalid then playHomeUrl(row.url)
+end sub
+sub playHomeUrl(address as string)
   cancelDeepLink()
-  m.home.visible = false
-  playChannel(m.homeChannels.itemSelected)
+  m.guideStudioFilter = ""
+  restoreFullGuide()
+  applyGuideSort()
+  if m.channels.content = invalid then return
+  for index = 0 to m.channels.content.GetChildCount() - 1
+    if m.channels.content.GetChild(index).url = address
+      m.home.visible = false
+      playChannel(index)
+      return
+    end if
+  end for
+end sub
+sub showHomeInfo()
+  if m.homePickUrl = invalid or m.homePickUrl = "" then openLiveGuide() : return
+  dialog = CreateObject("roSGNode", "Dialog")
+  dialog.title = m.top.findNode("homeTitle").text
+  dialog.message = m.homeSummaryText
+  dialog.buttons = ["Watch Live", "Open Guide", "Close"]
+  dialog.observeField("buttonSelected", "homeInfoSelected")
+  m.top.dialog = dialog
+end sub
+sub homeInfoSelected(event as object)
+  choice = event.GetData()
+  m.top.dialog = invalid
+  if choice = 0 then watchHomeChannel()
+  if choice = 1 then openLiveGuide()
+  if choice = 2 then m.homeLive.SetFocus(true)
+end sub
+sub selectHomeCategory()
+  index = m.homeCategories.itemSelected
+  if index = 0 then openLiveGuide() : return
+  if index = 6 then showFavorites() : return
+  m.movieFilters = {q: "", decade: "", genre: "", rating: "", kids_only: "0"}
+  if index = 2 then m.movieFilters.genre = "Anime"
+  if index = 3 then m.movieFilters.genre = "Action"
+  if index = 4 then m.movieFilters.genre = "Comedy"
+  if index = 5 then m.movieFilters.kids_only = "1"
+  m.top.findNode("movieKids").text = "Kids only · 16 & under"
+  if index = 5 then m.top.findNode("movieKids").text = "✓ Kids only · 16 & under"
+  openCinema()
+  reloadMovieFilters()
 end sub
 sub openGuideSchedule()
   if m.channels.content = invalid then return
@@ -832,7 +887,7 @@ sub updateGuideArtwork()
   if m.programArt.uri <> feature.artwork then m.programArt.uri = feature.artwork
 end sub
 function guideFeature(channel as object) as object
-  result = {title: channel.title, artwork: channel.hdPosterUrl, fraction: 0.0}
+  result = {title: channel.title, artwork: channel.hdPosterUrl, thumbnail: channel.hdPosterUrl, summary: "", fraction: 0.0}
   now = CreateObject("roDateTime").AsSeconds()
   if m.guide.visible and not m.home.visible and channel.guideMoment <> invalid then now = channel.guideMoment
   for each program in channel.programs
@@ -840,6 +895,8 @@ function guideFeature(channel as object) as object
       start = program.start_epoch_ms / 1000# : finish = program.stop_epoch_ms / 1000#
       if start <= now and now < finish
         if program.title <> invalid then result.title = program.title
+        if program.summary <> invalid then result.summary = program.summary
+        if program.thumbnail_url <> invalid then result.thumbnail = program.thumbnail_url
         for each art in [program.backdrop_url, program.series_poster_url, program.poster_url]
           if art <> invalid and art <> "" then result.artwork = art : exit for
         end for
@@ -849,6 +906,54 @@ function guideFeature(channel as object) as object
     end if
   end for
   return result
+end function
+function rankHomeRows(rows as object, key as string, seed as string, held as object) as object
+  ranked = []
+  for each row in rows
+    score = 0
+    if row.homeScore <> invalid then score = row.homeScore
+    identity = seed + ":" + row[key]
+    tie = 0.0
+    for index = 1 to Len(identity)
+      tie = (tie * 31 + Asc(Mid(identity, index, 1))) MOD 1000003
+    end for
+    ranked.Push({priority: -score + tie / 1000003#, identity: row[key], item: row})
+  end for
+  ranked.SortBy("priority")
+  for each row in ranked
+    if not held.DoesExist(row.identity) then held[row.identity] = held.Count()
+    row.position = held[row.identity]
+  end for
+  ranked.SortBy("position")
+  result = []
+  for each row in ranked
+    result.Push(row.item)
+  end for
+  return result
+end function
+function homeCampaignChannel(rows as object, campaigns as dynamic, now as double) as dynamic
+  if type(campaigns) <> "roArray" then return invalid
+  for each campaign in campaigns
+    if type(campaign) = "roAssociativeArray" and GetInterface(campaign.ends_at, "ifString") <> invalid
+      expiry = CreateObject("roDateTime")
+      valid = CreateObject("roRegex", "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$", "")
+      if valid.IsMatch(campaign.ends_at)
+        finish = 0.0
+        if campaign.ends_at_epoch_ms <> invalid
+          finish = campaign.ends_at_epoch_ms / 1000#
+        else
+          expiry.FromISO8601(campaign.ends_at)
+          finish = expiry.AsSeconds()
+        end if
+        if now < finish
+          for each row in rows
+            if row.sourceStudioId = campaign.creator_id and row.channelId = campaign.channel_id then return row
+          end for
+        end if
+      end if
+    end if
+  end for
+  return invalid
 end function
 sub updateHomeFeature()
   resumes = CreateObject("roSGNode", "ContentNode")
@@ -871,49 +976,60 @@ sub updateHomeFeature()
   m.homeContinue.visible = m.homeResumes.visible
   m.top.findNode("homeResumeHeading").visible = m.homeResumes.visible
   m.top.findNode("homeResumeAccent").visible = m.homeResumes.visible
-  root = m.channels.content
-  hasChannel = root <> invalid and root.GetChildCount() > 0
-  m.homeWatch.visible = hasChannel
-  m.homeAllChannels.visible = hasChannel
+  rows = []
+  if m.guideRows <> invalid then rows = m.guideRows
+  if rows.Count() = 0 and m.channels.content <> invalid then rows = m.channels.content.GetChildren(-1, 0)
+  rows = rankHomeRows(rows, "url", m.homeSeed, m.homeLiveRanks)
+  pick = invalid
+  if rows.Count() > 0 then pick = rows[0]
+  promo = homeCampaignChannel(rows, m.homeCampaigns, CreateObject("roDateTime").AsSeconds())
+  if promo <> invalid then pick = promo
+  m.homeWatch.visible = pick <> invalid
+  m.homeAllChannels.visible = rows.Count() > 0
   previews = CreateObject("roSGNode", "ContentNode")
-  if hasChannel
-    last = root.GetChildCount() - 1
-    if last > 4 then last = 4
-    for index = 0 to last
-      channel = root.GetChild(index)
-      display = guideFeature(channel)
-      item = previews.CreateChild("ContentNode")
-      item.title = channel.title
-      item.url = channel.url
-      item.hdPosterUrl = display.artwork
-      if Instr(1, item.hdPosterUrl, "/api/plex/image?") > 0 then item.hdPosterUrl = item.hdPosterUrl.Replace("size=backdrop", "size=poster")
-      caption = display.title
-      episode = Instr(1, caption, " · ")
-      if episode > 1 then caption = Left(caption, episode - 1)
-      item.shortDescriptionLine1 = caption
-      item.AddFields({progress: display.fraction})
-    end for
-  end if
+  popular = false
+  for each channel in rows
+    display = guideFeature(channel)
+    item = previews.CreateChild("ContentNode")
+    item.title = display.title
+    episode = Instr(1, item.title, " · ")
+    if episode > 1 then item.title = Left(item.title, episode - 1)
+    item.url = channel.url
+    item.hdPosterUrl = display.thumbnail
+    if item.hdPosterUrl = "" then item.hdPosterUrl = display.artwork.Replace("size=backdrop", "size=poster")
+    item.shortDescriptionLine1 = channel.title + " · CH " + channel.shortDescriptionLine1
+    item.AddFields({progress: display.fraction})
+    if channel.homeScore <> invalid then popular = popular or channel.homeScore > 0
+    if previews.GetChildCount() >= 5 then exit for
+  end for
   stableListContent(m.homeChannels, previews, "url")
-  if hasChannel
-    channel = root.GetChild(0)
-    feature = guideFeature(channel)
-    m.top.findNode("homeEyebrow").text = "LIVE NOW"
+  m.top.findNode("homeLiveHeading").text = "Discover Live TV"
+  if popular then m.top.findNode("homeLiveHeading").text = "The Community Is Watching"
+  m.homePickUrl = ""
+  m.homeSummaryText = "Explore Rewind Cinema and live community channels."
+  if pick <> invalid
+    m.homePickUrl = pick.url
+    feature = guideFeature(pick)
+    m.top.findNode("homeEyebrow").text = "LIVE NOW · COMMUNITY TV"
+    if promo <> invalid then m.top.findNode("homeEyebrow").text = "CHRISTMAS SPOTLIGHT · LIVE"
     title = feature.title
     episode = Instr(1, title, " · ")
     if episode > 1 then title = Left(title, episode - 1)
     m.top.findNode("homeTitle").text = title
     m.top.findNode("homeProgress").width = 780 * feature.fraction
-    m.top.findNode("homeCaption").text = channel.title + "  •  CH " + channel.shortDescriptionLine1
-    if feature.artwork = "" then feature.artwork = "pkg:/images/channel-forge-viewer.png"
+    m.top.findNode("homeCaption").text = pick.title + " · CH " + pick.shortDescriptionLine1
+    m.homeSummaryText = feature.summary
+    if promo <> invalid then m.homeSummaryText = "Holiday movies and specials. A little Christmas magic, live."
+    if m.homeSummaryText = "" then m.homeSummaryText = "Tune in with the community. Find your next favorite."
     m.top.findNode("homeArt").uri = feature.artwork
-    m.top.findNode("homeArt").loadDisplayMode = "scaleToZoom"
   else
-    m.top.findNode("homeEyebrow").text = "LIVE TV"
-    m.top.findNode("homeTitle").text = "Loading channels…"
-    m.top.findNode("homeCaption").text = "Connecting to creator Studios"
+    m.top.findNode("homeEyebrow").text = "THE COMMUNITY DIAL"
+    m.top.findNode("homeTitle").text = "Your next favorite is waiting."
+    m.top.findNode("homeCaption").text = "Explore Rewind Cinema while live Studios reconnect."
     m.top.findNode("homeArt").uri = ""
+    m.top.findNode("homeProgress").width = 0
   end if
+  m.top.findNode("homeSummary").text = m.homeSummaryText
 end sub
 sub requestCatalog()
   if m.catalogLoading then return
@@ -930,9 +1046,11 @@ sub catalogLoaded(event as object)
   if not currentTask(event, m.catalogTask) then return
   m.catalogLoading = false
   m.directoryRows = m.catalogTask.rows
+  if type(m.catalogTask.homeCampaigns) = "roArray" then m.homeCampaigns = m.catalogTask.homeCampaigns
   root = event.GetData()
   if m.pairBase <> "" then addPaired(root, m.pairBase)
   m.creators.content = root
+  loadHomeMovies()
   renderStudioChips()
   if m.deepLink <> invalid
     if m.deepLink.phase <> "directory" then return
@@ -976,6 +1094,8 @@ sub catalogLoaded(event as object)
     return
   end if
   clearStudio()
+  m.guideRows = []
+  updateHomeFeature()
   if m.catalogTask.stale
     m.status.text = "Directory unavailable. Retrying automatically."
   else
@@ -995,15 +1115,12 @@ end sub
 sub clearStudio()
   cancelContentTask(m.playlistTask)
   cancelContentTask(m.vaultTask)
-  cancelContentTask(m.homeVaultTask)
   cancelContentTask(m.onAirGuideTask)
   m.playlistTask = invalid
   m.vaultTask = invalid
-  m.homeVaultTask = invalid
   m.onAirGuideTask = invalid
   m.channels.content = invalid
   m.vault.content = invalid
-  if m.homeMovies <> invalid then m.homeMovies.content = invalid
   m.selectedMovie = invalid
   m.movieKeys = {}
   m.creatorUrl = ""
@@ -1130,29 +1247,46 @@ sub loadCreator(index as integer)
     m.vaultTask = vaultTask
     vaultTask.control = "run"
   end if
-  if m.homeMovies <> invalid and creator.shortDescriptionLine2 <> ""
-    if m.homeVaultTask = invalid or m.homeVaultTask.url <> creator.shortDescriptionLine2
-      cancelContentTask(m.homeVaultTask)
-      m.homeMovies.content = invalid
-      m.top.findNode("homeRewindHeading").text = "FROM REWIND CINEMA"
-      recent = CreateObject("roSGNode", "VaultTask")
-      recent.url = creator.shortDescriptionLine2
-      recent.recent = true
-      recent.observeField("content", "homeVaultLoaded")
-      m.homeVaultTask = recent
-      recent.control = "run"
+end sub
+sub loadHomeMovies()
+  if m.creators.content = invalid then return
+  rows = m.creators.content.GetChildren(-1, 0)
+  ranks = {}
+  rows = rankHomeRows(rows, "url", m.homeSeed, ranks)
+  sources = [] : signature = ""
+  for each creator in rows
+    if creator.shortDescriptionLine2 <> ""
+      sources.Push({id: studioKey(creator), url: creator.shortDescriptionLine2})
+      signature += creator.shortDescriptionLine2 + Chr(10)
+      if sources.Count() >= 4 then exit for
     end if
+  end for
+  now = CreateObject("roDateTime").AsSeconds()
+  if signature = m.homeCatalogKey and m.homeCatalogAt <> invalid
+    if now - m.homeCatalogAt < 300 then return
   end if
+  m.homeCatalogKey = signature : m.homeCatalogAt = now
+  cancelContentTask(m.homeVaultTask)
+  task = CreateObject("roSGNode", "HomeCatalogTask")
+  task.sources = sources : task.seed = m.homeSeed
+  task.observeField("content", "homeVaultLoaded")
+  m.homeVaultTask = task : task.control = "run"
 end sub
 sub homeVaultLoaded(event as object)
-  if not currentTask(event, m.homeVaultTask) or not m.homeVaultTask.loaded then return
+  if not currentTask(event, m.homeVaultTask) then return
   content = m.homeVaultTask.content
-  hasDates = content.GetChildCount() > 0
-  for each item in content.GetChildren(-1, 0)
-    hasDates = hasDates and item.hasAddedDate
+  if content = invalid then return
+  choices = rankHomeRows(content.GetChildren(-1, 0), "movieKey", m.homeSeed, m.homeMovieRanks)
+  root = CreateObject("roSGNode", "ContentNode")
+  popular = false
+  for each item in choices
+    root.AppendChild(item.Clone(true))
+    popular = popular or item.homeScore > 0
+    if root.GetChildCount() >= 5 then exit for
   end for
-  if hasDates then m.top.findNode("homeRewindHeading").text = "Recently Added to Rewind"
-  stableListContent(m.homeMovies, content, "movieKey")
+  m.top.findNode("homeRewindHeading").text = "Discover a Movie"
+  if popular then m.top.findNode("homeRewindHeading").text = "Popular in Rewind"
+  stableListContent(m.homeMovies, root, "movieKey")
 end sub
 sub vaultLoaded(event as object)
   if not currentTask(event, m.vaultTask) then return
@@ -1465,7 +1599,9 @@ sub insertSelectedMovie()
   item = m.selectedMovie
   if item = invalid then return
   playMenuSound()
-  startCinemaMovie(item, resumePositionFor(m.creatorId, item.movieKey), m.creatorId, false)
+  studioId = m.creatorId
+  if item.savedStudioId <> invalid and item.savedStudioId <> "" then studioId = item.savedStudioId
+  startCinemaMovie(item, resumePositionFor(studioId, item.movieKey), studioId, false)
 end sub
 sub refreshMovieAddress(item as object, studioId as string)
   if studioId = "" or m.creators.content = invalid then return
@@ -2149,6 +2285,20 @@ function onKeyEvent(key as string, press as boolean) as boolean
   if m.home <> invalid and m.home.visible
     hasChannels = m.homeChannels.content <> invalid and m.homeChannels.content.GetChildCount() > 0
     hasMovies = m.homeMovies.content <> invalid and m.homeMovies.content.GetChildCount() > 0
+    if m.homeCategories <> invalid and m.homeCategories.HasFocus()
+      if key = "left" and m.homeCategories.itemFocused = 0 then m.sideItems.SetFocus(true) : return true
+      if key = "right" and m.homeCategories.itemFocused = 6 then return true
+      if key = "up" then m.homeLive.SetFocus(true) : return true
+      if key = "down"
+        if hasChannels then m.homeChannels.SetFocus(true) else m.homeCinema.SetFocus(true)
+        return true
+      end if
+      return false
+    end if
+    if key = "down" and (m.homeWatch.HasFocus() or m.homeLive.HasFocus()) and m.homeCategories <> invalid
+      m.homeCategories.SetFocus(true)
+      return true
+    end if
     if key = "right" and m.homeMenu.HasFocus() then m.updates.SetFocus(true) : return true
     if key = "left" and m.updates.HasFocus() then m.homeMenu.SetFocus(true) : return true
     if key = "left" and m.homeLive.HasFocus() and m.homeWatch.visible then m.homeWatch.SetFocus(true) : return true
@@ -2159,10 +2309,13 @@ function onKeyEvent(key as string, press as boolean) as boolean
     if key = "right" and m.homeChannels.HasFocus() and m.homeChannels.itemFocused = m.homeChannels.content.GetChildCount() - 1 then m.homeAllChannels.SetFocus(true) : return true
     if m.homeAllChannels.HasFocus()
       if key = "left" then m.homeChannels.SetFocus(true) : return true
-      if key = "up" then m.homeLive.SetFocus(true) : return true
-      if key = "down" then m.homeMovies.SetFocus(true) : return true
+      if key = "up" then m.homeCategories.SetFocus(true) : return true
+      if key = "down"
+        if hasMovies then m.homeMovies.SetFocus(true) else m.homeCinema.SetFocus(true)
+        return true
+      end if
     end if
-    if key = "up" and m.homeChannels.HasFocus() then m.homeLive.SetFocus(true) : return true
+    if key = "up" and m.homeChannels.HasFocus() then m.homeCategories.SetFocus(true) : return true
     if key = "down" and (m.homeWatch.HasFocus() or m.homeLive.HasFocus() or m.homeChannels.HasFocus())
       if hasChannels and not m.homeChannels.HasFocus()
         m.homeChannels.SetFocus(true)

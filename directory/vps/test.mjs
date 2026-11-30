@@ -6,6 +6,13 @@ import {join} from 'node:path';
 import {makeEnvironment} from './runtime.mjs';
 import {StudioIndex,default as worker} from '../worker/src/worker.js';
 import edge from '../worker/src/edge-proxy.js';
+import {homeCampaigns} from './home.mjs';
+
+test('Christmas spotlight expires on December 26 in Halifax, including cached clients',()=>{
+ assert.equal(homeCampaigns(Date.parse('2026-12-26T03:59:59Z'))[0].channel_id,'d674d511b58cf176');
+ assert.deepEqual(homeCampaigns(Date.parse('2026-12-26T04:00:00Z')),[]);
+ assert.deepEqual(homeCampaigns(Date.parse('2027-01-01T00:00:00Z')),[]);
+});
 
 test('automatic slots are unique, stable, reusable and reorder only their creator',async t=>{
  const root=mkdtempSync(join(tmpdir(),'cf-auto-number-test-'));let runtime=makeEnvironment(StudioIndex,root);

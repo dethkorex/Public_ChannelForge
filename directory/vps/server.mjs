@@ -1,6 +1,7 @@
 import {createServer} from 'node:http';
 import {join} from 'node:path';
 import {makeEnvironment} from './runtime.mjs';
+import {homeCampaigns} from './home.mjs';
 const {StudioIndex,default:worker}=await import('../worker/src/worker.js');
 
 const root=process.env.DIRECTORY_DATA||'/var/lib/channelforge-directory';
@@ -24,7 +25,14 @@ async function answer(request){
   if(catalogCache&&catalogCache.until>Date.now())return catalogCache.value;
   if(!catalogPending)catalogPending=(async()=>{
     const response=await worker.fetch(request,runtime.env,runtime.ctx);
-    const value={status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())};
+    const body=await response.arrayBuffer();
+    let payload=Buffer.from(body);
+    if(response.status===200){
+      const document=JSON.parse(payload.toString());document.home_campaigns=homeCampaigns();
+      payload=Buffer.from(JSON.stringify(document));
+    }
+    const value={status:response.status,headers:Object.fromEntries(response.headers),body:payload};
+    delete value.headers['content-length'];
     if(response.status===200)catalogCache={until:Date.now()+2000,value};
     return value;
   })().finally(()=>{catalogPending=null});

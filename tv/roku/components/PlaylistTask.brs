@@ -57,6 +57,11 @@ sub load()
             node = root.CreateChild("ContentNode")
             node.AddFields({channelId: "", availability: "standby", programs: [], continuous: false, channelRating: "", ratingRank: 10})
             node.AddField("airUntil", "double", false)
+            node.AddFields({homeScore: 0})
+            if type(channel.audience) = "roAssociativeArray"
+              if channel.audience.recent_plays <> invalid then node.homeScore = Int(channel.audience.recent_plays)
+              if channel.audience.active_viewers <> invalid then node.homeScore += 10 * Int(channel.audience.active_viewers)
+            end if
             if channel.air_until_epoch_ms <> invalid then node.airUntil = channel.air_until_epoch_ms / 1000#
             if channel.id <> invalid then node.channelId = channel.id
             if channel.state <> invalid then node.availability = channel.state

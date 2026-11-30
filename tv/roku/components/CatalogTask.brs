@@ -6,6 +6,7 @@ sub load()
   cache = "cachefs:/channelforge-catalog.json"
   previous = m.top.previousRows
   known = m.top.hasPrevious
+  campaigns = []
   if not m.top.hasPrevious
     previous = []
     cached = ""
@@ -14,6 +15,7 @@ sub load()
       snapshot = ParseJson(cached)
       if validStudioList(snapshot)
         previous = snapshot.creators
+        if type(snapshot.home_campaigns) = "roArray" then campaigns = snapshot.home_campaigns
         known = true
       end if
     end if
@@ -21,6 +23,7 @@ sub load()
   complete = false
   fresh = []
   if validStudioList(payload)
+    if type(payload.home_campaigns) = "roArray" then campaigns = payload.home_campaigns
     complete = payload.registrations_complete <> false
     fresh = payload.creators
   else if not known
@@ -29,7 +32,7 @@ sub load()
   end if
   rows = mergeStudioRows(previous, fresh, complete)
   if complete or fresh.Count() > 0
-    json = FormatJson({creators: rows})
+    json = FormatJson({creators: rows, home_campaigns: campaigns})
     if Len(json) <= 262144
       WriteAsciiFile(cache, json)
     else
@@ -37,6 +40,7 @@ sub load()
     end if
   end if
   m.top.rows = rows
+  m.top.homeCampaigns = campaigns
   m.top.stale = not complete
   root = CreateObject("roSGNode", "ContentNode")
   for each creator in rows

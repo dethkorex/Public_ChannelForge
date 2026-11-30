@@ -28,7 +28,7 @@ from linux_runtime import (
 from release_metadata import read_latest_release, version_tuple
 from windows_distribution import clean_windows_update_cache, published_hash, verified_download, verified_windows_setup, windows_setup_asset, windows_update_cache
 
-VERSION = "4.6.19"
+VERSION = "4.6.20"
 VERSION_LABEL = f"Alpha Version {VERSION.removesuffix('.0')}"
 DIRECTORY = "https://channelforge-vps.tailb58ce4.ts.net/directory/v1/catalog"
 DIRECTORY_FALLBACK = "https://raw.githubusercontent.com/dethkorex/Public_ChannelForge/main/directory/catalog.json"
@@ -820,13 +820,14 @@ async function publicDirectory(){
     const cached=()=>localJson('/guide-cache?url='+encodeURIComponent('__DIRECTORY__')).catch(()=>null);
     try {
         const live=await discoverDirectory('__DIRECTORY__');
+        homeCampaigns=Array.isArray(live.home_campaigns)?live.home_campaigns:[];
         if(live.registrations_complete!==false)return live.creators;
         const known=previous.length?previous:(await cached())?.creators||[];
         return mergeRegistrations(known,live.creators);
     } catch (error) {
         if(previous.length)throw error;
         const snapshot=await cached();
-        if(snapshot?.creators)return snapshot.creators.filter(c=>c.state!=='offline').map(c=>({...c,state:'reconnecting'}));
+        if(snapshot?.creators){homeCampaigns=Array.isArray(snapshot.home_campaigns)?snapshot.home_campaigns:[];return snapshot.creators.filter(c=>c.state!=='offline').map(c=>({...c,state:'reconnecting'}));}
         return (await discoverDirectory('__DIRECTORY_FALLBACK__')).creators;
     }
 }
@@ -1035,11 +1036,11 @@ function movieEndpoint(creator,offset){
     }
     return url.href;
 }
-function movieRecords(creator,value){
+function movieRecords(creator,value,respectFilters=true){
     const seen=new Set();
     if(!Array.isArray(value.items))return [];
     return value.items.filter(item=>{
-        if(item?.type!=='movie'||prohibitedAdultMedia(item)||(vaultKidsOnly&&!kidsMovieRating(item.content_rating)))return false;
+        if(item?.type!=='movie'||prohibitedAdultMedia(item)||(respectFilters&&vaultKidsOnly&&!kidsMovieRating(item.content_rating)))return false;
         const key=movieKey(item);
         if(seen.has(key))return false;
         seen.add(key);return true;
@@ -2281,10 +2282,12 @@ document.addEventListener('visibilitychange',startTvGamepads);
 startTvGamepads();
 '''
 HOME_DETAILS = r'''
+<nav id="home-categories" data-section-block="home" aria-label="Browse categories"></nav>
 <section class="home-shelf" id="home-on-now" data-section-block="home">
   <div class="home-shelf-heading"><h2>On Now</h2><a href="?screen=live" data-screen="live">View All ›</a></div>
   <div class="home-shelf-items"></div>
 </section>
+<section class="home-shelf" id="home-discover" data-section-block="home"><div class="home-shelf-heading"><h2>Discover a Movie</h2><a href="?screen=cinema" data-screen="cinema">View All ›</a></div><div class="home-shelf-items"></div></section>
 <section class="home-shelf" id="home-rewind" data-section-block="home">
   <div class="home-shelf-heading"><h2>From Rewind Cinema</h2><a href="?screen=cinema" data-screen="cinema">View All ›</a></div>
   <div class="home-shelf-items"></div>
@@ -2337,89 +2340,7 @@ function watchHomeChannel(channel){
     showScreen('live');
     tuneGuideChannel(channel);
 }
-function renderHome(){
-    renderHomePersonal();
-    if(!homeHistoryLoaded){
-        homeHistoryLoaded=true;
-        renderContinueWatching().then(renderHomePersonal);
-    }
-    const now=Date.now(), featured=liveChannels.slice(0,6).map(channel=>[channel,programAt(channel,now)]);
-    const key=JSON.stringify(featured.map(([channel,program])=>[channel.stream_url,channel.name,program?.title,program?.start,program?.stop,channelArt(channel,program)]));
-    const liveShelf=$('#home-on-now .home-shelf-items');
-    if(key!==homeProgramKey){
-        homeProgramKey=key;
-        const pick=featured.find(([,program])=>program)||featured[0];
-        const feature=$('#home-spotlight .home-feature');
-        feature.classList.toggle('home-feature-empty',!pick);
-        if(pick){
-            const [channel,program]=pick, art=program?.backdrop_url||channelArt(channel,program);
-            feature.innerHTML=(art?'<img class="home-feature-art" alt="" src="'+esc(art)+'">':'')
-                +'<div class="home-feature-copy"><span class="home-live-label">LIVE NOW</span><h2 title="'+esc(program?.title||channel.name)+'">'+esc(programSeries(program)||channel.name)+'</h2><p>'
-                +esc(channel.name)+' · CH '+esc(channel.number||'—')+'</p>'+homeProgress(program,now)
-                +'<div class="home-feature-actions"><button type="button" class="home-watch">▶ Watch Live</button><button type="button" class="home-open-guide">Open Guide</button></div></div>';
-            feature.querySelector('.home-watch').onclick=()=>watchHomeChannel(channel);
-            watchArtwork(feature.querySelector('img'),channel.logo_url);
-        }else{
-            feature.innerHTML='<div class="home-feature-copy"><h2>Live TV</h2><p>No channels are online right now.</p>'
-                +'<div class="home-feature-actions"><button type="button" class="home-open-guide">Open Guide</button><button type="button" class="home-open-cinema">Browse Rewind Cinema</button></div></div>';
-            feature.querySelector('.home-open-cinema').onclick=()=>showScreen('cinema');
-        }
-        feature.querySelector('.home-open-guide').onclick=()=>showScreen('live');
-        liveShelf.innerHTML=featured.map(([channel,program],index)=>{
-            const art=channelArt(channel,program);
-            return '<button type="button" data-home-channel="'+index+'"><span class="home-channel-image">'+(art?'<img src="'+esc(art)+'" alt="" loading="lazy">':'')+'</span>'
-                +'<span class="home-channel-copy"><b>'+esc(channel.name)+'</b><small>'+esc(programSeries(program)||'CH '+(channel.number||'—'))+'</small>'+homeProgress(program,now)+'</span></button>';
-        }).join('');
-        $('#home-on-now').classList.toggle('home-shelf-empty',!featured.length);
-        liveShelf.querySelectorAll('button').forEach(button=>{
-            const channel=featured[Number(button.dataset.homeChannel)][0];
-            watchArtwork(button.querySelector('img'),channel.logo_url);
-            button.onclick=()=>watchHomeChannel(channel);
-        });
-    }
-    const movies=$('#home-rewind .home-shelf-items'), creator=allCreators.find(supportsCinema);
-    const address=creator?.vault_url||'';
-    if(homeMovieUrl===address)return;
-    homeMovieUrl=address;
-    homeMovieRequest?.abort();
-    $('#home-rewind h2').textContent='From Rewind Cinema';
-    movies.innerHTML='';
-    if(!creator)return;
-    const controller=new AbortController();homeMovieRequest=controller;
-    const url=new URL(address);url.searchParams.set('limit','6');url.searchParams.set('sort','added');
-    const timer=setTimeout(()=>controller.abort(),8000);
-    json(url.href,false,controller.signal).then(value=>{
-        if(controller.signal.aborted||homeMovieUrl!==address)return;
-        const picks=movieRecords(creator,value).slice(0,6);
-        if(picks.length&&picks.every(movie=>Number(movie.added_at)>0))$('#home-rewind h2').textContent='Recently Added to Rewind';
-        for(const movie of picks){
-            const card=document.createElement('button'), cover=movie.poster_url||movie.thumbnail_url;
-            const art=smallArtwork(movie.backdrop_url)||cover;
-            card.type='button';card.className='home-movie';card.title=movie.title;
-            card.innerHTML='<span class="home-movie-art" aria-hidden="true">'+esc(Array.from(movie.title)[0]||'')
-                +(art?'<img src="'+esc(art)+'" alt="" loading="lazy">':'')
-                +'</span><span class="home-movie-label"><b>'+esc(movie.title)+'</b><small aria-hidden="true">VHS</small></span>';
-            const image=card.querySelector('img');
-            if(image){
-                const useActualAspect=()=>image.classList.toggle('portrait-art',image.naturalHeight>image.naturalWidth);
-                image.addEventListener('load',useActualAspect);
-                if(image.complete&&image.naturalWidth>0)useActualAspect();
-                watchArtwork(image,cover);
-            }
-            card.onclick=async()=>{
-                selectedCreator=creator;
-                const loading=studio(creator);
-                showScreen('cinema');
-                await loading;
-                if(creator===selectedCreator&&document.body.classList.contains('cinema-mode')){
-                    selectTape(movie,null);
-                    $('#selected-play')?.focus();
-                }
-            };
-            movies.append(card);
-        }
-    }).catch(()=>{}).finally(()=>clearTimeout(timer));
-}
+__HOME_SCREEN_JS__
 const narrowNavigation=matchMedia('(max-width: 900px)');
 function setNavigation(open){
     document.body.classList.toggle('menu-open',open);
@@ -2502,6 +2423,7 @@ HTML = HTML.replace('<div class="movie-decades">', '<select id="cinema-studio-se
 HTML = HTML.replace('<button id="update" class="update">', '<button id="desktop-fullscreen" type="button" aria-pressed="false" aria-label="Enter fullscreen (F11)" title="Enter fullscreen (F11)">⛶</button><button id="update" class="update">', 1)
 HTML = HTML.replace('</main><video id="player"', f'{EXTRA_SCREENS}</main><aside id="player-hud" class="player-hud" hidden></aside><aside id="player-bug" class="player-bug" hidden></aside><div id="player-buffer" class="player-buffer" role="status" aria-live="polite" hidden><span class="buffer-spinner" aria-hidden="true"></span><b></b><small></small></div><dialog id="program-dialog" class="program-dialog"><button class="program-close" onclick="this.closest(\'dialog\').close()">×</button><div id="program-dialog-body" class="program-dialog-body"></div></dialog><video id="player"', 1)
 HTML = HTML.replace("let playbackGeneration=0", PLAYER_DOCK_JS + "\nlet playbackGeneration=0", 1)
+SCREEN_NAV_JS = resource("web/home-discovery.js").read_text(encoding="utf-8") + "\n" + SCREEN_NAV_JS.replace("__HOME_SCREEN_JS__", resource("web/home-screen.js").read_text(encoding="utf-8"))
 HTML = HTML.replace("async function checkUpdate(onLaunch=false)", SCREEN_NAV_JS + "\nasync function checkUpdate(onLaunch=false)", 1)
 HTML = HTML.replace("b.onclick=()=>studio(c)", "b.onclick=()=>{studio(c);showScreen('cinema')}", 1)
 HTML = HTML.replace("$('#close').onclick", "ensurePlayerShell();$('#menu-toggle').onclick=toggleNavigation;$('#viewer-dismiss').onclick=()=>setNavigation(false);narrowNavigation.addEventListener('change',event=>setNavigation(!event.matches));document.addEventListener('click',event=>{const button=event.target.closest('[data-screen]');if(!button)return;event.preventDefault();const screen=button.dataset.screen;showScreen(screen)});$('#screen-check-update').onclick=()=>checkUpdate(false);$('#close').onclick", 1)
@@ -2669,7 +2591,7 @@ body.viewer-shell main.wrap{margin-left:var(--viewer-sidebar);min-width:0;max-wi
 @media(max-width:520px){.home-shelf-items{grid-auto-columns:76%}.home-feature-art{width:100%;opacity:.72}.home-feature-copy{max-width:100%}.home-feature::before{background:linear-gradient(90deg,#090f1ff2,#090f1f44),linear-gradient(0deg,#090f1fdb,transparent)}}
 </style></head>''', 1)
 HTML = HTML.replace("</head>", '<link rel="stylesheet" href="/cinema.css"></head>', 1)
-HTML = HTML.replace("</body>", '<script src="/playback-diagnostics.js"></script></body>', 1)
+HTML = HTML.replace("</body>", '<style>' + resource("web/home-screen.css").read_text(encoding="utf-8") + '</style><script src="/playback-diagnostics.js"></script></body>', 1)
 HTML = HTML.replace('<span class="menu-label">Updates</span>', '<span class="menu-label">System</span>', 1)
 HTML = HTML.replace('<strong>Updates</strong>', '<strong>System</strong>', 1)
 HTML = HTML.replace('><h2>Updates</h2>', '><h2>System</h2>', 1)

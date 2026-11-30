@@ -305,9 +305,17 @@ public class MainActivity extends Activity {
     private String guideStudio = "", guideSearch = "";
     private boolean guideSortByRating;
     private int guideOffset;
-    private LinearLayout homeLiveContent, homeCinemaContent, homePersonalContent;
+    private LinearLayout homeLiveContent, homeCinemaContent, homePopularContent, homePersonalContent;
     private String homeLiveKey = "", homeCinemaAddress = "", homePersonalKey;
     private List<VaultItem> homeCinemaMovies = Collections.emptyList();
+    private List<VaultItem> homePopularMovies = Collections.emptyList();
+    private volatile JSONArray homeCampaigns = new JSONArray();
+    private final String homeSeed = Long.toHexString(new Random().nextLong());
+    private final Map<String,Integer> homeLiveRanks = new HashMap<>(), homeMovieRanks = new HashMap<>();
+    private final ExecutorService homeCatalogLoader = Executors.newFixedThreadPool(2);
+    private long homeCatalogAt;
+    private int homeCatalogGeneration;
+    private final Set<View> homeFeedbackBound = Collections.newSetFromMap(new WeakHashMap<>());
     private TextView programTitle, programTime, programElapsed, programDuration;
     private ProgressBar programProgress;
     private ImageView programArtwork, landscapeProgramArtwork;
@@ -977,7 +985,11 @@ public class MainActivity extends Activity {
             String saved = guideCache.read("directory");
             List<Creator> cached = new ArrayList<>();
             try {
-                if (!saved.isEmpty()) cached.addAll(parseCreators(new JSONObject(saved)));
+                if (!saved.isEmpty()) {
+                    JSONObject snapshot = new JSONObject(saved);
+                    cached.addAll(parseCreators(snapshot));
+                    if (snapshot.optJSONArray("home_campaigns") != null) homeCampaigns = snapshot.getJSONArray("home_campaigns");
+                }
             } catch (JSONException invalid) {
                 android.util.Log.w("ChannelForgeGuide", "Invalid directory snapshot");
             }
@@ -994,6 +1006,7 @@ public class MainActivity extends Activity {
                 try {
                     String body = get(address);
                     JSONObject doc = new JSONObject(body);
+                    if (doc.optJSONArray("home_campaigns") != null) homeCampaigns = doc.getJSONArray("home_campaigns");
                     List<Creator> incoming = parseCreators(doc);
                     boolean primary = address.equals(BuildConfig.DIRECTORY_URL);
                     authoritative = primary && doc.optBoolean("registrations_complete", true);
@@ -1584,15 +1597,121 @@ public class MainActivity extends Activity {
         auxiliaryPage.addView(options);
     }
 
+    private Channel homeCampaignChannel(long now) {
+        JSONArray campaigns = homeCampaigns;
+        for (int index = 0; index < campaigns.length(); index++) {
+            JSONObject campaign = campaigns.optJSONObject(index);
+            if (campaign == null || campaign.optString("creator_id").isEmpty() || campaign.optString("channel_id").isEmpty()
+                    || guideTimeMillis(campaign, "ends_at") <= now) continue;
+            long start = guideTimeMillis(campaign, "starts_at");
+            if (start > now) continue;
+            for (Channel channel : channels)
+                if (campaign.optString("creator_id").equals(channel.studioId)
+                        && campaign.optString("channel_id").equals(channel.id)) return channel;
+        }
+        return null;
+    }
+
+    private void addHomeCategories(LinearLayout parent) {
+        LinearLayout row = new LinearLayout(this);
+        String[] labels = {"◉ Live TV", "▣ Movies", "✦ Anime", "ϟ Action", "☻ Comedy", "★ Kids", "♡ Favorites"};
+        String[] keys = {"live", "movies", "Anime", "Action", "Comedy", "kids", "favorites"};
+        for (int index = 0; index < labels.length; index++) {
+            String key = keys[index];
+            TextView button = navigationButton(labels[index]);
+            button.setTag("home-category:" + key);
+            button.setTextSize(phonePortrait ? 12 : 14);
+            button.setGravity(Gravity.CENTER);
+            button.setPadding(dp(10), dp(9), dp(10), dp(9));
+            button.setOnClickListener(view -> {
+                if (key.equals("live")) { openPage(Page.LIVE); return; }
+                if (key.equals("favorites")) { openPage(Page.FAVORITES); return; }
+                movieGenre = key.equals("kids") || key.equals("movies") ? "" : key;
+                movieKidsOnly = key.equals("kids");
+                movieRating = ""; movieSearch = ""; movieDecade = "all";
+                Creator creator = firstCinemaStudio(null);
+                if (creator != null) {
+                    movieShelfLoaded = false;
+                    openPage(Page.CINEMA);
+                    if (currentStudio != creator) loadCreator(creator);
+                    else reloadMovieFilters(creator);
+                } else openPage(Page.CINEMA);
+            });
+            int width = tvTheme ? Math.max(83,(tvShelfWidth()-42)/7) : 93;
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(width), dp(tvTheme ? 36 : 48));
+            size.setMarginEnd(dp(7));
+            row.addView(button, size);
+        }
+        addGap(parent, 9);
+        addHorizontalStrip(parent, row);
+    }
+
+    private void loadHomeDiscovery() {
+        List<Creator> sources = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (Creator creator : reachableCreators())
+            if (creator.cinemaSupported && !creator.vault.isEmpty() && seen.add(creator.id)) sources.add(creator);
+        Collections.sort(sources, (a,b) -> Long.compare(HomeDiscovery.hash(a.id,homeSeed), HomeDiscovery.hash(b.id,homeSeed)));
+        if (sources.size() > 6) sources = new ArrayList<>(sources.subList(0,6));
+        StringBuilder signature = new StringBuilder();
+        for (Creator creator : sources) signature.append(creator.vault).append('\n');
+        String address = signature.toString();
+        if (address.equals(homeCinemaAddress) && SystemClock.elapsedRealtime()-homeCatalogAt < 300000) return;
+        homeCinemaAddress = address;
+        homeCatalogAt = SystemClock.elapsedRealtime();
+        int generation = ++homeCatalogGeneration;
+        Set<String> available = new HashSet<>();
+        for (Creator creator : sources) available.add(creator.id);
+        List<VaultItem> retained = new ArrayList<>(), retainedRecent = new ArrayList<>();
+        for (VaultItem item : homePopularMovies) if (available.contains(item.studioId)) retained.add(item);
+        for (VaultItem item : homeCinemaMovies) if (available.contains(item.studioId)) retainedRecent.add(item);
+        homePopularMovies = retained; homeCinemaMovies = retainedRecent;
+        if (activePage == Page.HOME) paintHomeCinema();
+        final Map<String,VaultItem> popular = new HashMap<>(), recent = new HashMap<>();
+        for (Creator creator : sources) homeCatalogLoader.execute(() -> {
+            List<VaultItem> choices = new ArrayList<>(), additions = new ArrayList<>();
+            for (String sort : new String[]{"popular", "added"}) {
+                if (isFinishing() || isDestroyed() || generation != homeCatalogGeneration) return;
+                try {
+                    String page = Uri.parse(creator.vault).buildUpon().appendQueryParameter("limit", "12")
+                            .appendQueryParameter("sort", sort).appendQueryParameter("seed",homeSeed).build().toString();
+                    List<VaultItem> items = parseVault(new JSONObject(get(page)));
+                    for (VaultItem item : items) item.studioId = creator.id;
+                    (sort.equals("added") ? additions : choices).addAll(items);
+                } catch (Exception ignored) { /* Independent Studio failure: retain other choices. */ }
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || generation != homeCatalogGeneration) return;
+                for (VaultItem item : choices) {
+                    VaultItem old = popular.get(item.releaseKey());
+                    if (old == null || item.homeScore > old.homeScore) popular.put(item.releaseKey(),item);
+                }
+                for (VaultItem item : additions) {
+                    recent.put(item.releaseKey(),item);
+                    if (!popular.containsKey(item.releaseKey())) popular.put(item.releaseKey(),item);
+                }
+                List<VaultItem> picks = HomeDiscovery.rank(popular.values(), VaultItem::releaseKey, item -> item.homeScore,homeSeed,homeMovieRanks);
+                homePopularMovies = new ArrayList<>(picks.subList(0,Math.min(8,picks.size())));
+                List<VaultItem> latest = new ArrayList<>();
+                for (VaultItem item : recent.values()) if (item.addedAt > 0) latest.add(item);
+                Collections.sort(latest,(a,b) -> { int order = Long.compare(b.addedAt,a.addedAt); return order == 0 ? a.releaseKey().compareTo(b.releaseKey()) : order; });
+                homeCinemaMovies = new ArrayList<>(latest.subList(0,Math.min(8,latest.size())));
+                if (activePage == Page.HOME) paintHomeCinema();
+            });
+        });
+    }
+
     private void buildHomePage() {
         homeLiveContent = panel();
         homeLiveKey = null;
         auxiliaryPage.addView(homeLiveContent);
+        homePopularContent = panel();
+        auxiliaryPage.addView(homePopularContent);
         homeCinemaContent = panel();
         auxiliaryPage.addView(homeCinemaContent);
         homePersonalContent = panel();
         if (phonePortrait || tvTheme) {
-            for (LinearLayout shelf : new LinearLayout[]{homeLiveContent, homeCinemaContent, homePersonalContent}) {
+            for (LinearLayout shelf : new LinearLayout[]{homeLiveContent, homePopularContent, homeCinemaContent, homePersonalContent}) {
                 shelf.setBackground(null);
                 shelf.setPadding(dp(1), dp(3), dp(1), dp(5));
             }
@@ -1606,9 +1725,11 @@ public class MainActivity extends Activity {
         if (homeLiveContent == null || homeCinemaContent == null) return;
         FocusBookmark bookmark = new FocusBookmark(homeLiveContent);
         long now = System.currentTimeMillis();
-        int cardsOnNow = phonePortrait ? 3 : tvTheme ? 5 : 4;
-        List<Channel> shelf = channels.subList(0, Math.min(cardsOnNow, channels.size()));
+        List<Channel> ranked = HomeDiscovery.rank(channels, c -> c.url, c -> c.homeScore, homeSeed, homeLiveRanks);
+        List<Channel> shelf = ranked.subList(0, Math.min(8, ranked.size()));
+        Channel campaign = homeCampaignChannel(now);
         StringBuilder signature = new StringBuilder();
+        signature.append(campaign == null ? "" : campaign.url);
         for (Channel channel : shelf) {
             JSONObject current = programAt(channel, now);
             signature.append(channel.url).append('\n').append(current == null ? "" : current.optString("start")).append('\n');
@@ -1618,45 +1739,31 @@ public class MainActivity extends Activity {
             homeLiveContent.removeAllViews();
             if (shelf.isEmpty()) {
                 homeLiveContent.addView(homeSpotlight(null, null, now));
+                addHomeCategories(homeLiveContent);
             } else {
-                Channel featured = shelf.get(0);
-                for (Channel channel : shelf) if (programAt(channel, now) != null) { featured = channel; break; }
+                Channel featured = campaign == null ? shelf.get(0) : campaign;
+                if (campaign == null) for (Channel channel : shelf) if (programAt(channel, now) != null) { featured = channel; break; }
                 Channel selected = featured;
                 JSONObject current = programAt(selected, now);
                 homeLiveContent.addView(homeSpotlight(selected, current, now));
+                addHomeCategories(homeLiveContent);
+                boolean popular = false;
+                for (Channel channel : shelf) popular |= channel.homeScore > 0;
+                String heading = popular ? "The Community Is Watching" : "Discover Live TV";
                 if (tvTheme) {
                     addGap(homeLiveContent, 3);
-                    addTvShelfHeading(homeLiveContent, "On Now", "all-live", () -> openPage(Page.LIVE));
-                } else homeLiveContent.addView(sectionTitle("ON NOW", "#5AEFFF"));
+                    addTvShelfHeading(homeLiveContent, heading, "all-live", () -> openPage(Page.LIVE));
+                } else homeLiveContent.addView(sectionTitle(heading, "#5AEFFF"));
                 LinearLayout cards = new LinearLayout(this);
-                if (phonePortrait) cards.setOrientation(LinearLayout.VERTICAL);
                 for (Channel channel : shelf) cards.addView(homeProgramCard(channel, programAt(channel, now), now));
-                if (phonePortrait) homeLiveContent.addView(cards);
-                else addHorizontalStrip(homeLiveContent, cards);
+                addHorizontalStrip(homeLiveContent, cards);
             }
         }
-        Creator cinema = firstCinemaStudio(null);
-        String address = cinema == null ? "" : cinema.vault;
-        if (!address.equals(homeCinemaAddress)) {
-            homeCinemaAddress = address;
-            homeCinemaMovies = Collections.emptyList();
-            paintHomeCinema();
-            if (!address.isEmpty()) movieCatalogLoader.execute(() -> {
-                try {
-                    String page = Uri.parse(address).buildUpon().appendQueryParameter("limit", "6")
-                            .appendQueryParameter("sort", "added").build().toString();
-                    List<VaultItem> movies = parseVault(new JSONObject(get(page)));
-                    for (VaultItem movie : movies) movie.studioId = cinema.id;
-                    runOnUiThread(() -> {
-                        if (isFinishing() || isDestroyed() || !address.equals(homeCinemaAddress)) return;
-                        homeCinemaMovies = movies.subList(0, Math.min(6, movies.size()));
-                        if (activePage == Page.HOME) paintHomeCinema();
-                    });
-                } catch (Exception ignored) { /* Keep the Browse action available. */ }
-            });
-        }
+        loadHomeDiscovery();
         if (homeCinemaContent.getChildCount() == 0) paintHomeCinema();
         renderHomePersonal();
+        bindHomeFeedback(homeLiveContent);
+        linkHomeFocus();
         bookmark.restore();
     }
 
@@ -1722,9 +1829,11 @@ public class MainActivity extends Activity {
         hero.setBackground(surface(new int[]{color("#0C1925"), color("#11162B")}, color("#24CFEF"), 1, 10));
         hero.setClipToOutline(true);
         int displayHeight = getResources().getConfiguration().screenHeightDp;
-        int minimumHeight = tvTheme ? Math.max(144, Math.min(220, displayHeight * 35 / 100))
-                : phonePortrait ? 126 : phoneLayout ? 114 : 142;
+        int minimumHeight = tvTheme ? 185
+                : phonePortrait ? 195 : phoneLayout ? 150 : 180;
         hero.setMinimumHeight(dp(minimumHeight));
+        if (phonePortrait) hero.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(220)));
+        else if (tvTheme) hero.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(minimumHeight)));
         String art = program != null && !program.optString("backdrop_url").isEmpty()
                 ? program.optString("backdrop_url") : channel == null ? "" : channelArtwork(channel, program);
         if (!art.isEmpty()) {
@@ -1747,7 +1856,8 @@ public class MainActivity extends Activity {
         copy.setMinimumHeight(dp(minimumHeight));
         copy.setPadding(dp(tvTheme ? 23 : 12), dp(6), dp(12), dp(6));
         if (channel != null) {
-            TextView live = sectionTitle("LIVE NOW", "#F352E8");
+            TextView live = sectionTitle(channel == homeCampaignChannel(now) ? "CHRISTMAS SPOTLIGHT · LIVE" : "LIVE NOW · COMMUNITY TV", "#F352E8");
+            if (tvTheme) live.setTextSize(11);
             if (tvTheme) {
                 live.setBackground(surface(new int[]{color("#492044"), color("#211426")}, color("#F03BDB"), 1, 5));
                 live.setPadding(dp(7), dp(2), dp(7), dp(2));
@@ -1760,22 +1870,42 @@ public class MainActivity extends Activity {
         }
         String headline = program != null ? shortProgramTitle(program.optString("title", channel.name))
                 : channel == null ? "Live TV" : channel.name;
-        TextView title = text(headline, tvTheme ? (displayHeight < 460 ? 31 : 39) : phonePortrait ? 21 : 27, true);
+        TextView title = text(headline, tvTheme ? 27 : phonePortrait ? 21 : 27, true);
         title.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC));
         title.setPadding(0, 0, 0, 0);
         title.setMaxLines(2);
         title.setEllipsize(TextUtils.TruncateAt.END);
         copy.addView(title);
         TextView caption = text(channel == null ? "No channels are online right now." : channel.name + "  •  CH " + channel.number,
-                tvTheme ? 15 : 13, true);
+                13, true);
         if (tvTheme) caption.setTextColor(color("#B7CBE4"));
         caption.setPadding(0, dp(2), 0, 0);
         copy.addView(caption);
+        TextView summary = text(channel != null && channel == homeCampaignChannel(now)
+                ? "Holiday movies and specials. A little Christmas magic, live."
+                : program == null ? "Find your next favorite on ChannelForge."
+                : program.optString("summary", "Tune in with the community."), phonePortrait ? 11 : 12, false);
+        summary.setTextColor(color("#CDD9E8"));
+        summary.setMaxLines(tvTheme ? 1 : 2);
+        summary.setEllipsize(TextUtils.TruncateAt.END);
+        summary.setPadding(0, dp(4), 0, dp(3));
+        copy.addView(summary);
         addHomeProgress(copy, program, now);
         LinearLayout actions = new LinearLayout(this);
         if (channel != null) guideControl(actions, tvTheme ? "▶ Watch Live" : "▶ WATCH LIVE", "home-watch", () -> play(channel), null);
-        guideControl(actions, tvTheme ? "Open Guide" : "OPEN GUIDE", "home-guide", () -> openPage(Page.LIVE), null);
+        guideControl(actions, channel == null ? "Open Guide" : "ⓘ More Info", "home-guide", () -> {
+            if (channel == null) { openPage(Page.LIVE); return; }
+            new AlertDialog.Builder(this).setTitle(program == null ? channel.name : program.optString("title", channel.name))
+                    .setMessage(program == null ? channel.name : program.optString("summary", channel.name))
+                    .setPositiveButton("Watch Live", (dialog,which) -> play(channel))
+                    .setNeutralButton("Open Guide", (dialog,which) -> openPage(Page.LIVE))
+                    .setNegativeButton("Close", null).show();
+        }, null);
         copy.addView(actions);
+        if (tvTheme) for (int index=0;index<actions.getChildCount();index++) {
+            TextView button = (TextView) actions.getChildAt(index);
+            button.setMinHeight(dp(30));button.setTextSize(13);
+        }
         int copyWidth = tvTheme ? dp(Math.min(465, Math.max(279, tvShelfWidth() * 57 / 100))) : -1;
         hero.addView(copy, new FrameLayout.LayoutParams(copyWidth, -2, Gravity.CENTER_VERTICAL | Gravity.START));
         if (tvTheme) {
@@ -1793,44 +1923,47 @@ public class MainActivity extends Activity {
     }
 
     private View homeProgramCard(Channel channel, JSONObject program, long now) {
-        LinearLayout card = new LinearLayout(this);
+        FrameLayout card = new FrameLayout(this);
         card.setTag("home-channel:" + channel.url);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        int width = tvTheme ? Math.max(130, (tvShelfWidth() - 40) / 5) : 202;
-        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(phonePortrait ? -1 : dp(width),
-                dp(tvTheme ? 59 : phonePortrait ? 47 : 57));
-        if (phonePortrait) layout.bottomMargin = dp(6);
-        else layout.setMarginEnd(dp(8));
+        card.setPadding(dp(2),dp(2),dp(2),dp(2));
+        int width = tvTheme ? Math.max(124, (tvShelfWidth()-32)/5) : phonePortrait ? 154 : 190;
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(dp(width),dp(width*62/100));
+        layout.setMarginEnd(dp(8));
         card.setLayoutParams(layout);
         card.setFocusable(true);
         card.setContentDescription("Watch live: " + channel.name);
-        card.setBackground(tvTheme ? tvSurface(false) : phonePanel(false, 8));
+        card.setBackground(phonePanel(false,8));
         card.setClipToOutline(true);
-        card.setOnFocusChangeListener((view, focused) -> card.setBackground(tvTheme ? tvSurface(focused) : phonePanel(focused, 8)));
+        card.setOnFocusChangeListener((view,focused) -> card.setBackground(phonePanel(focused,8)));
         card.setOnClickListener(view -> play(channel));
-        String art = channelArtwork(channel, program);
         ImageView artwork = new ImageView(this);
         artwork.setScaleType(ImageView.ScaleType.CENTER_CROP);
         artwork.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        card.addView(artwork, new LinearLayout.LayoutParams(dp(tvTheme ? width * 43 / 100 : phonePortrait ? 70 : 81), -1));
-        if (!art.isEmpty()) posterLoader.execute(() -> loadPoster(art, artwork));
-        LinearLayout copy = panel();
-        copy.setBackground(null);
-        copy.setPadding(dp(6), 0, dp(5), 0);
-        TextView station = text(channel.name, 13, true);
-        station.setMaxLines(1);
-        station.setEllipsize(TextUtils.TruncateAt.END);
-        station.setPadding(0, 0, 0, 0);
+        card.addView(artwork,new FrameLayout.LayoutParams(-1,-1));
+        String art = channelArtwork(channel,program);
+        if (!art.isEmpty()) posterLoader.execute(() -> loadPoster(art,artwork));
+        LinearLayout copy = new LinearLayout(this);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        copy.setPadding(dp(8),dp(20),dp(8),dp(5));
+        copy.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.TRANSPARENT,color("#E6081220"),color("#FF081220")}));
+        TextView title = text(program == null ? channel.name : shortProgramTitle(program.optString("title",channel.name)),13,true);
+        title.setSingleLine(true); title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setPadding(0,0,0,0);
+        copy.addView(title);
+        TextView station = text(channel.name + " · CH " + channel.number,10,false);
+        station.setTextColor(color("#C1D4E9")); station.setSingleLine(true); station.setEllipsize(TextUtils.TruncateAt.END);
+        station.setPadding(0,0,0,0);
         copy.addView(station);
-        String current = program == null ? "CH " + channel.number : program.optString("title", channel.name);
-        TextView label = text(tvTheme ? shortProgramTitle(current) : current, 12, false);
-        if (tvTheme) label.setTextColor(color("#BACBE1"));
-        label.setMaxLines(1);
-        label.setEllipsize(TextUtils.TruncateAt.END);
-        label.setPadding(0, 0, 0, 0);
-        copy.addView(label);
-        addHomeProgress(copy, program, now);
-        card.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+        addHomeProgress(copy,program,now);
+        card.addView(copy,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+        TextView play = text("▶",13,true);
+        play.setPadding(0,0,0,0);
+        play.setGravity(Gravity.CENTER);
+        play.setBackground(phonePanel(false,20));
+        FrameLayout.LayoutParams badge = new FrameLayout.LayoutParams(dp(25),dp(25),Gravity.END|Gravity.TOP);
+        badge.setMargins(0,dp(6),dp(6),0);
+        card.addView(play,badge);
         return card;
     }
 
@@ -1860,21 +1993,87 @@ public class MainActivity extends Activity {
     }
 
     private void paintHomeCinema() {
+        boolean popular = false;
+        for (VaultItem item : homePopularMovies) popular |= item.homeScore > 0;
+        paintHomeMovieShelf(homePopularContent,homePopularMovies,popular ? "Popular in Rewind" : "Discover a Movie","home-discover");
+        paintHomeMovieShelf(homeCinemaContent,homeCinemaMovies,"Recently Added to Rewind","home-cinema");
+    }
+
+    private void linkHomeFocus() {
+        if (!tvTheme || activePage != Page.HOME || homeLiveContent == null) return;
+        List<List<View>> rows = new ArrayList<>();
+        if (homeLiveContent.getChildCount()>0) {
+            ArrayList<View> hero = homeLiveContent.getChildAt(0).getFocusables(View.FOCUS_FORWARD);
+            if (!hero.isEmpty()) rows.add(hero);
+        }
+        for (LinearLayout section : new LinearLayout[]{homeLiveContent,homePopularContent,homeCinemaContent,homePersonalContent}) {
+            if (section == null || section.getVisibility()!=View.VISIBLE) continue;
+            View all = null;
+            for (int index=0;index<section.getChildCount();index++) {
+                View child = section.getChildAt(index);
+                if (child instanceof HorizontalScrollView) {
+                    ArrayList<View> controls = child.getFocusables(View.FOCUS_FORWARD);
+                    controls.remove(child);
+                    if (!controls.isEmpty()) {
+                        if (all != null) { controls.add(all);all=null; }
+                        rows.add(controls);
+                    }
+                } else if (child instanceof LinearLayout) {
+                    ArrayList<View> controls = child.getFocusables(View.FOCUS_FORWARD);
+                    if (controls.size()==1) all=controls.get(0);
+                }
+            }
+        }
+        for (List<View> row : rows) for (View button : row) if (button.getId()==View.NO_ID) button.setId(View.generateViewId());
+        for (int row=0;row<rows.size();row++) for (int col=0;col<rows.get(row).size();col++) {
+            View button=rows.get(row).get(col);
+            button.setNextFocusLeftId(col==0 ? navButtons.get(Page.HOME).getId() : rows.get(row).get(col-1).getId());
+            button.setNextFocusRightId(rows.get(row).get(Math.min(col+1,rows.get(row).size()-1)).getId());
+            button.setNextFocusUpId(row==0 ? navButtons.get(Page.HOME).getId() : rows.get(row-1).get(Math.min(col,rows.get(row-1).size()-1)).getId());
+            button.setNextFocusDownId(row==rows.size()-1 ? button.getId() : rows.get(row+1).get(Math.min(col,rows.get(row+1).size()-1)).getId());
+        }
+    }
+
+    private void bindHomeFeedback(View view) {
+        if (view.isClickable() && homeFeedbackBound.add(view)) {
+            if (Build.VERSION.SDK_INT >= 23) {
+                GradientDrawable mask = surface(new int[]{Color.WHITE,Color.WHITE},0,0,8);
+                view.setForeground(new android.graphics.drawable.RippleDrawable(
+                        android.content.res.ColorStateList.valueOf(color("#6658F0FF")),null,mask));
+            }
+            view.setOnHoverListener((target,event) -> {
+                boolean hover = event.getAction() != android.view.MotionEvent.ACTION_HOVER_EXIT;
+                View.OnFocusChangeListener paint = target.getOnFocusChangeListener();
+                if (paint != null) paint.onFocusChange(target, hover || target.hasFocus());
+                return false;
+            });
+            view.setOnTouchListener((target,event) -> {
+                int action = event.getActionMasked();
+                if (action == android.view.MotionEvent.ACTION_DOWN) target.setAlpha(.8f);
+                else if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) target.setAlpha(1f);
+                return false;
+            });
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int index=0;index<group.getChildCount();index++) bindHomeFeedback(group.getChildAt(index));
+        }
+    }
+
+    private void paintHomeMovieShelf(LinearLayout homeCinemaContent, List<VaultItem> homeCinemaMovies, String heading, String shelfTag) {
+        if (homeCinemaContent == null) return;
+        homeCinemaContent.setVisibility(homeCinemaMovies.isEmpty() ? View.GONE : View.VISIBLE);
         FocusBookmark bookmark = new FocusBookmark(homeCinemaContent);
         homeCinemaContent.removeAllViews();
-        boolean recent = !homeCinemaMovies.isEmpty();
-        for (VaultItem item : homeCinemaMovies) recent &= item.addedAt > 0;
-        if (tvTheme) addTvShelfHeading(homeCinemaContent, recent ? "Recently Added to Rewind" : "From Rewind Cinema",
-                "home-cinema", () -> openPage(Page.CINEMA));
-        else homeCinemaContent.addView(sectionTitle(recent ? "RECENTLY ADDED TO REWIND" : "FROM REWIND CINEMA", "#F0A7FF"));
+        if (tvTheme) addTvShelfHeading(homeCinemaContent, heading, shelfTag, () -> openPage(Page.CINEMA));
+        else homeCinemaContent.addView(sectionTitle(heading, "#F0A7FF"));
         LinearLayout row = new LinearLayout(this);
         int available = getResources().getConfiguration().screenWidthDp - (phonePortrait ? 52
                 : (int) (navigationWidth / getResources().getDisplayMetrics().density) + 64);
-        int cardWidth = tvTheme ? Math.max(111, (tvShelfWidth() - 42) / 6)
-                : phonePortrait ? Math.max(120, (available - 7) / 2) : Math.max(122, (available - 35) / 6);
+        int cardWidth = tvTheme ? Math.max(124, (tvShelfWidth()-32)/5) : phonePortrait ? 154 : Math.max(150,(available-35)/5);
         for (VaultItem item : homeCinemaMovies) {
             FrameLayout card = new FrameLayout(this);
-            card.setTag("home-movie:" + item.url);
+            card.setTag(shelfTag + ":" + item.url);
             card.setFocusable(true);
             card.setClipToOutline(true);
             card.setBackground(surface(new int[]{color("#332343"), color("#141828")}, color("#D7A967"), 1, 7));
@@ -1897,14 +2096,14 @@ public class MainActivity extends Activity {
             label.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                     new int[]{Color.TRANSPARENT, color("#CF080A14")}));
             TextView title = text(item.title, 12, true);
-            title.setTypeface(Typeface.DEFAULT, Typeface.BOLD_ITALIC);
-            title.setTextColor(color("#17111D"));
-            title.setBackgroundColor(color("#F1D095"));
+            title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            title.setTextColor(Color.WHITE);
+            title.setBackgroundColor(Color.TRANSPARENT);
             title.setPadding(dp(4), dp(2), dp(4), dp(2));
             title.setSingleLine(true);
             title.setEllipsize(TextUtils.TruncateAt.END);
             label.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-            TextView format = text("VHS", 10, true);
+            TextView format = text(item.year.isEmpty() ? "VHS" : item.year, 10, true);
             format.setTextColor(color("#FFE1A8"));
             format.setPadding(dp(3), dp(1), dp(3), dp(1));
             format.setBackground(surface(new int[]{color("#17111D"), color("#17111D")}, color("#D7A967"), 1, 3));
@@ -1913,17 +2112,17 @@ public class MainActivity extends Activity {
             label.addView(format, badge);
             card.addView(label, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
             card.setOnFocusChangeListener((view, focused) -> {
-                title.setBackgroundColor(color(focused ? "#FFF2C6" : "#F1D095"));
-                if (tvTheme) card.setBackground(surface(new int[]{color("#251D25"), color("#141828")},
+                title.setTextColor(color(focused ? "#75F5FF" : "#FFFFFF"));
+                card.setBackground(surface(new int[]{color("#251D25"), color("#141828")},
                         color(focused ? "#65F0FF" : "#D7A967"), focused ? 2 : 1, 7));
             });
             card.setOnClickListener(view -> showPhoneMovieDetails(item));
-            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(cardWidth), dp(Math.max(62, cardWidth * 100 / 215)));
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(cardWidth), dp(cardWidth * 62 / 100));
             size.setMarginEnd(dp(7));
             row.addView(card, size);
             if (!item.poster.isEmpty() || !item.fullPoster.isEmpty() || !item.backdrop.isEmpty()) movieCoverLoader.execute(() -> {
-                Bitmap backdrop = posterBitmap(item.backdrop);
-                Bitmap cover = backdrop == null ? posterBitmap(item.fullPoster) : backdrop;
+                Bitmap backdrop = posterBitmap(item.backdrop.replace("size=backdrop","size=poster"));
+                Bitmap cover = backdrop == null ? moviePoster(item) : backdrop;
                 Bitmap image = cover == null ? moviePoster(item) : cover;
                 if (image != null) runOnUiThread(() -> {
                     if (poster.getParent() == card) {
@@ -1936,7 +2135,9 @@ public class MainActivity extends Activity {
             });
         }
         if (row.getChildCount() > 0) addHorizontalStrip(homeCinemaContent, row);
-        if (!tvTheme) guideControl(homeCinemaContent, "BROWSE MOVIES", "home-cinema", () -> openPage(Page.CINEMA), null);
+        bindHomeFeedback(homeCinemaContent);
+        linkHomeFocus();
+
         bookmark.restore();
     }
 
@@ -2296,6 +2497,8 @@ public class MainActivity extends Activity {
                 if (address.isEmpty()) continue;
                 Channel channel = new Channel(entry.getString("name"), address);
                 channel.id = entry.optString("id");
+                JSONObject audience = entry.optJSONObject("audience");
+                if (audience != null) channel.homeScore = HomeDiscovery.weight(audience.optLong("active_viewers"), audience.optLong("recent_plays"));
                 channel.state = availability;
                 channel.fireTvUrl = studioMediaAddress(entry.optString("firetv_url"), guideUrl);
                 channel.continuousUrl = studioMediaAddress(entry.optString("continuous_url"), guideUrl);
@@ -2333,6 +2536,8 @@ public class MainActivity extends Activity {
             movie.id = item.optString("id");
             movie.backdrop = item.optString("backdrop_url");
             movie.addedAt = item.optLong("added_at");
+            JSONObject audience = item.optJSONObject("audience");
+            if (audience != null) movie.homeScore = HomeDiscovery.weight(0, audience.optLong("recent_plays"));
             if (seen.add(movie.releaseKey())) result.add(movie);
         }
         return result;
@@ -4902,6 +5107,7 @@ public class MainActivity extends Activity {
         posterLoader.shutdownNow();
         movieCatalogLoader.shutdownNow();
         movieCoverLoader.shutdownNow();
+        homeCatalogLoader.shutdownNow();
         studioLoader.shutdownNow();
         recoveryLoader.shutdownNow();
         clearPlaybackDeadline();
@@ -4939,6 +5145,7 @@ public class MainActivity extends Activity {
         String rating = "";
         int ratingRank = 10;
         boolean automaticNumber;
+        long homeScore;
         long airUntil;
         JSONArray programs;
         Channel(String name, String url) { this.name = name; this.url = url; }
@@ -4956,7 +5163,7 @@ public class MainActivity extends Activity {
     }
     private static class VaultItem {
         final String title, year, summary, poster, fullPoster;
-        long addedAt;
+        long addedAt, homeScore;
         String url, id = "", studioId = "", backdrop = "";
         VaultItem(String title, String year, String summary, String poster, String fullPoster, String url) {
             this.title = title;

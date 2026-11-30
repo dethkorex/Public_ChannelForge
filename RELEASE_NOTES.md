@@ -1,12 +1,10 @@
-# ChannelForge Alpha 4.6.19
+# ChannelForge Alpha 4.6.20
 
-- **Faster guide artwork.** Small channel cards use smaller images instead of downloading large backdrops. Studio publishes a dedicated thumbnail for new TV clients; viewers also reduce requests to older Studios where supported.
-- **Faster repeat visits to Rewind Cinema.** Fire TV and Android retain a bounded artwork cache across app restarts, reuse concurrent image requests and decode images to a suitable size. Windows and Linux retain a separate bounded public-image cache. Guide data and video remain fresh.
-- **Prioritize what is visible.** Fire TV and Android load visible guide-row images instead of filling the download queue with channels below the screen. Home movie cards request smaller artwork while retaining their existing layout and real content.
-- **Shared VPS image caching.** The relay coalesces repeated artwork requests and caches successful image responses in a separate 128 MB cache. Studio routes, image sizes and source identifiers remain separate. Video delivery, directory freshness and moderation stay in place.
-- **Live segment availability.** Fixed a mismatch where FFmpeg could delete a live segment while it was still advertised in the continuous playlist. Studio now owns cleanup for that feed and retains advertised segments under the existing storage budget.
-- **Steadier remote navigation.** Fire TV restores the focused guide control after a refresh and keeps up/down movement in the same programme column. Roku preserves the selected channel/movie across home-shelf refreshes, avoids moving focus when background results arrive and fixes Down navigation through multiple Favorites rows.
+- **A new streaming-style Home.** A cinematic live feature, category shortcuts and landscape content rows bring the ChannelForge neon style to Windows, Linux, Android phones/TV, Fire TV and Roku. The left hamburger menu stays in place.
+- **Discover something worth watching.** Home uses real available channels and movies. Studios on this version supply aggregate playback counts for community picks; when activity is unavailable, viewers get varied discovery suggestions instead. Picks stay stable while browsing. Individual viewing histories are not shared.
+- **Christmas spotlight.** Christmas Rewind TV is featured while online through Christmas Day. Its current program, artwork and Watch Live action use the real channel. The promotion expires automatically after December 25, Halifax time.
+- **Working shortcuts.** Open live channels, movie details, Kids movies, Anime, Action, Comedy and Favorites directly from Home. More Info shows the featured program. Movie recommendations keep their originating Studio attached so playback opens the correct source.
+- **Phone and remote polish.** Android phones get a compact hero, swipeable content rows and touch feedback. TV controls have visible focus and deliberate directional navigation. Desktop Home buttons and cards glow on hover and keyboard focus.
+- **Keep loading light.** Home fetches small catalog samples, reuses bounded artwork caches and leaves encoders idle until playback starts. An unavailable Studio does not prevent other desktop recommendations from appearing. Existing relay keys, public routes, channel lineups and playback clocks are preserved.
 
-Update **Studio and TV → System → Check for updates**. Available packages cover Windows, Linux, Fire TV, Android phones/TV and the Roku developer ZIP. The Roku ZIP does not imply Roku Store approval. Existing channel selections, playback presets, programming clocks, relay keys and public routes are preserved.
-
-The shared VPS cache also helps existing clients. First-time artwork still depends on the creator's media server and network; cached visits avoid downloading the same image again. No change to the 720p / 2.5 Mbps broadcast cap or movie/live playback controls.
+Update TV and Studio from **System → Check for updates**. Packages are available for Windows, Linux, Fire TV, Android phones/TV and Roku developer sideloading. The Roku ZIP is not a Roku Store release. Broadcasts retain the existing 720p / 2.5 Mbps cap.
