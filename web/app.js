@@ -1,6 +1,6 @@
 let state={channels:[],assets:[],tools:[],config:{}},libraries=[],mediaChoices=[],workspaceMedia=[],libraryMediaCache=new Map(),hlsPlayer=null,activeChannel="",draggedChannel="",builderStep=1,retuneTimer=0,updateRelease=null,plexSigninTimer=0,guideOffsetHours=0;
 const selectedLineup = new Map();
-let displayedLineup = [], lineupOrderRequest = 0;
+let displayedLineup = [], lineupOrderRequest = 0, lineupSeed = '';
 let mediaLoadRequest = 0, workspaceLibraryRequest = 0, workspaceMediaRequest = 0;
 let libraryRequest, libraryFetchedAt = 0;
 let builderLibraryKind = "all", builderLibraries = [], builderLibraryRequest = 0;
@@ -22,7 +22,7 @@ const nextChannelNumber=()=>String(Math.max(0,...state.channels.map(channel=>Num
 if(window.Hls){Hls.DefaultConfig.manifestLoadingTimeOut=30000;Hls.DefaultConfig.fragLoadingTimeOut=30000}
 async function api(path,options={}){const response=await fetch(path,{headers:{"Content-Type":"application/json"},...options});const data=await response.json();if(!response.ok)throw new Error(data.error||`Request failed (${response.status})`);return data}
 function toast(message,error=false){const el=$("#toast");el.textContent=message;el.className=error?"show error":"show";setTimeout(()=>el.className="",3500)}
-function renderChannels(){const box=$("#channel-list");box.innerHTML=state.channels.length?state.channels.map(c=>{const logo=state.assets.find(a=>a.id===c.logo_asset_id),live=state.now_playing?.[c.id],finished=Date.parse(c.air_until)<=Date.now(),mode={custom:"Maximum customization",ordered:"In order",shuffle:"Shuffled",shuffle_in_order:"Shuffle shows · episodes in order",marathon:"Series marathon",franchise:"Smart franchise timeline"}[c.playback_mode||"ordered"];return `<article class="channel-card" draggable="true" data-channel-card="${c.id}" data-search="${escapeHtml(`${c.name} ${c.number}`.toLowerCase())}">${logo?`<img class="channel-logo-small" src="/user-assets/${encodeURIComponent(logo.filename)}" alt="">`:""}<span class="drag-handle">⋮⋮</span><span class="channel-number">CH ${escapeHtml(c.number)} · ${finished?"OFFLINE":"LIVE"}</span><h3>${escapeHtml(c.name)}</h3><p class="meta">${finished?"Lineup finished":live?`Now playing: ${escapeHtml(live.title)}`:`${c.items.length} titles in rotation`} · ${mode}</p><div class="actions">${finished?`<button class="primary" data-channel-action="reair" data-id="${c.id}">Put back on TV</button>`:`<button class="primary" data-watch="${c.id}" data-view="watch">Test in player</button>`}<button data-channel-action="refresh" data-id="${c.id}">Refresh guide</button>${c.playback_mode==="custom"?"":`<button data-channel-action="shuffle" data-id="${c.id}">Reshuffle lineup</button>`}<button data-edit="${c.id}">Edit</button><button class="danger" data-delete="${c.id}">Delete</button></div></article>`}).join(""):`<div class="empty">No channels yet. Add a local folder or connect Plex in Media Sources, then create your first channel.</div>`}
+function renderChannels(){const box=$("#channel-list");box.innerHTML=state.channels.length?state.channels.map(c=>{const logo=state.assets.find(a=>a.id===c.logo_asset_id),live=state.now_playing?.[c.id],finished=Date.parse(c.air_until)<=Date.now(),mode={custom:"Maximum customization",ordered:"In order",shuffle:"Shuffled",shuffle_in_order:"Shuffle shows · episodes in order",mixed_rotation:"Shows in order + mixed movies",marathon:"Series marathon",franchise:"Smart franchise timeline"}[c.playback_mode||"ordered"];return `<article class="channel-card" draggable="true" data-channel-card="${c.id}" data-search="${escapeHtml(`${c.name} ${c.number}`.toLowerCase())}">${logo?`<img class="channel-logo-small" src="/user-assets/${encodeURIComponent(logo.filename)}" alt="">`:""}<span class="drag-handle">⋮⋮</span><span class="channel-number">CH ${escapeHtml(c.number)} · ${finished?"OFFLINE":"LIVE"}</span><h3>${escapeHtml(c.name)}</h3><p class="meta">${finished?"Lineup finished":live?`Now playing: ${escapeHtml(live.title)}`:`${c.items.length} titles in rotation`} · ${mode}</p><div class="actions">${finished?`<button class="primary" data-channel-action="reair" data-id="${c.id}">Put back on TV</button>`:`<button class="primary" data-watch="${c.id}" data-view="watch">Test in player</button>`}<button data-channel-action="refresh" data-id="${c.id}">Refresh guide</button>${c.playback_mode==="custom"?"":`<button data-channel-action="shuffle" data-id="${c.id}">Reshuffle lineup</button>`}<button data-edit="${c.id}">Edit</button><button class="danger" data-delete="${c.id}">Delete</button></div></article>`}).join(""):`<div class="empty">No channels yet. Add a local folder or connect Plex in Media Sources, then create your first channel.</div>`}
 function builderIsOpen(){return $("#channel-builder").classList.contains("active")}
 function showView(view) {
   const building = view === "channel-builder";
@@ -209,7 +209,7 @@ function renderLineup(choices) {
 }
 function fetchLineupPlan(items) {
   return api("/api/channels/lineup-preview", {method:"POST", body:JSON.stringify({
-    items, franchise_order:$("#franchise-order").value, channel_id:$("#channel-id").value,
+    items, playback_mode:$("#playback-mode").value, lineup_seed:lineupSeed, franchise_order:$("#franchise-order").value, channel_id:$("#channel-id").value,
     restore_preset:restorePresetOnSave, lineup_reordered:lineupReordered,
   })});
 }
@@ -218,15 +218,16 @@ async function refreshLineup(choices = [...selectedLineup.values()]) {
   const list = $("#selected-media-list");
   const next = $("#builder-next");
   const status = $("#lineup-edit-status");
-  const automatic = $("#playback-mode").value === "franchise" && choices.length > 0;
+  const automatic = ["franchise", "mixed_rotation", "shuffle_in_order", "shuffle"].includes($("#playback-mode").value) && choices.length > 0;
   list.inert = next.disabled = automatic;
   if (!automatic) {
     status.textContent = "";
     renderLineup(choices);
     return;
   }
-  status.textContent = "Updating timeline…";
+  status.textContent = "Updating playback order…";
   const indexed = choices.flatMap(choice => choice.items.map(item => ({choice, item})));
+  let ready = false;
   try {
     const preview = await fetchLineupPlan(indexed.map(entry => entry.item));
     if (request !== lineupOrderRequest || builderStep !== 2 || !builderIsOpen()) return;
@@ -244,14 +245,16 @@ async function refreshLineup(choices = [...selectedLineup.values()]) {
         ? [episodeLabel(items[0]), ...(items.length > 1 ? [episodeLabel(items.at(-1))] : [])].join("–")
         : choice.episodeLabel,
     })));
-    status.textContent = "Timeline updated.";
+    status.textContent = "Playback order updated. The saved guide uses this same order.";
+    ready = true;
   } catch (error) {
     if (request !== lineupOrderRequest || builderStep !== 2 || !builderIsOpen()) return;
     renderLineup(choices);
-    status.textContent = "Timeline preview unavailable. Select the timeline again to retry.";
+    status.textContent = "Playback order could not be loaded. Choose the preset again to retry, or arrange the cards manually.";
   } finally {
     if (request === lineupOrderRequest && builderStep === 2 && builderIsOpen()) {
-      list.inert = next.disabled = false;
+      list.inert = false;
+      next.disabled = !ready;
     }
   }
 }
@@ -963,12 +966,15 @@ const presetDescriptions = {
   ordered: "Plays the selected titles in the order shown in your lineup.",
   shuffle: "Mixes every individual episode and movie.",
   shuffle_in_order: "Rotates between shows while advancing each show’s episodes in order.",
+  mixed_rotation: "Variety rotation: one episode per available show, in season/episode order, with shuffled movies spread between episodes throughout the lineup. Starts with the earliest selected regular episode, normally S1E1. Use Smart chronological marathon for franchise timelines instead.",
   marathon: "Plays each show’s selected episodes together, then advances to the next title in your lineup.",
-  franchise: "Original release order uses movie premieres and individual episode air dates. Story order uses known franchise timelines. Moving a card switches to selection order.",
+  franchise: "Chronological marathon, not a variety shuffle. Original release order follows movie premieres and episode air dates. Story order uses known timelines and can play a complete show together. Use Shuffle shows in order + mix movies for a variety channel. Moving a card switches to selection order.",
 };
 function updatePresetDescription() {
   const mode = $("#playback-mode").value;
-  $("#franchise-order-field").hidden = $("#preview-lineup").hidden = mode !== "franchise";
+  $("#franchise-order-field").hidden = mode !== "franchise";
+  $("#preview-lineup").hidden = !["franchise", "mixed_rotation", "shuffle_in_order", "shuffle"].includes(mode);
+  $("#preview-lineup").textContent = mode === "franchise" ? "Preview timeline" : "Preview playback";
   const description = presetDescriptions[mode] || "";
   const existing = state.channels.find(channel => channel.id === $("#channel-id").value);
   const notice = restorePresetOnSave ? "Saving starts this lineup from its beginning."
@@ -977,7 +983,7 @@ function updatePresetDescription() {
   $("#preset-description").textContent = [description, notice].filter(Boolean).join(" ");
 }
 $("#playback-mode").addEventListener("change", () => {
-  restorePresetOnSave = Boolean($("#channel-id").value) && $("#playback-mode").value === "franchise";
+  restorePresetOnSave = Boolean($("#channel-id").value);
   updatePresetDescription();
   if ($("#playback-mode").value === "custom") expandSelectedEpisodes();
   refreshSmartMatches();
@@ -1007,6 +1013,7 @@ async function openChannel(channel = null) {
   $("#lineup-edit-status").textContent = "";
   restorePresetOnSave = false;
   lineupReordered = false;
+  lineupSeed = channel?.lineup_seed || channel?.id || Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2,"0")).join("");
   $("#restore-preset").hidden = !channel;
   $("#channel-id").value = channel?.id || "";
   $("#channel-name").value = channel?.name || "";
@@ -1125,7 +1132,7 @@ $("#channel-form").addEventListener("submit", async event => {
     channel_rating: $("#channel-rating").value === "UNRATED" ? "" : $("#channel-rating").value,
     broadcast_height: Number($("#broadcast-height").value),
     broadcast_kbps: Number($("#broadcast-kbps").value || 2500),
-    playback_mode: $("#playback-mode").value, franchise_order: $("#franchise-order").value, logo_asset_id: $("#channel-logo").value,
+    playback_mode: $("#playback-mode").value, lineup_seed:lineupSeed, franchise_order: $("#franchise-order").value, logo_asset_id: $("#channel-logo").value,
     background_asset_id: $("#channel-background").value, corner_bug_asset_id: $("#channel-corner-bug").value,
     branding: readBranding($("#builder-branding")), items
   };
@@ -1285,7 +1292,9 @@ $("#preview-lineup").onclick = async () => {
   const request = ++lineupPreviewRequest;
   const dialog = $("#lineup-preview-dialog"), status = $("#lineup-preview-status"), rows = $("#lineup-preview-items");
   rows.replaceChildren();
-  status.textContent = "Preparing your timeline…";
+  const chronological = $("#playback-mode").value === "franchise";
+  $("#lineup-preview-title").textContent = chronological ? "Timeline preview" : "Playback preview";
+  status.textContent = "Preparing your playback order…";
   dialog.showModal();
   const items = [...selectedLineup.values()].flatMap(choice => choice.items);
   try {
@@ -1297,13 +1306,13 @@ $("#preview-lineup").onclick = async () => {
       const title = document.createElement("b");
       title.textContent = item.title;
       const details = document.createElement("small");
-      details.textContent = `${item.type === "episode" ? "Episode" : item.type === "movie" ? "Movie" : "Video"} · ${item.date || "Release date unavailable"}`;
+      details.textContent = [item.type === "episode" ? "Episode" : item.type === "movie" ? "Movie" : "Video", item.date || (chronological ? "Release date unavailable" : "")].filter(Boolean).join(" · ");
       row.append(title, details);
       entries.append(row);
     }
     rows.append(entries);
     const missing = preview.items.filter(item => !item.date).length;
-    status.textContent = `${preview.items.length.toLocaleString()} programmes${missing ? ` · ${missing.toLocaleString()} without a release date` : ""}`;
+    status.textContent = `${preview.items.length.toLocaleString()} programmes${chronological && missing ? ` · ${missing.toLocaleString()} without a release date` : ""}`;
   } catch (error) {
     if (request === lineupPreviewRequest) status.textContent = error.message;
   }
@@ -1321,7 +1330,7 @@ function moveSelectedTitle(from, to, direction = "") {
   lineupReordered = true;
   restorePresetOnSave = false;
   const preset = $("#playback-mode");
-  const automatic = ["franchise", "shuffle", "shuffle_in_order"].includes(preset.value);
+  const automatic = ["franchise", "mixed_rotation", "shuffle", "shuffle_in_order"].includes(preset.value);
   if (automatic) {
     preset.value = preset.value === "franchise" ? "custom" : "ordered";
     toast("Playback now follows your arranged order.");

@@ -1,9 +1,8 @@
-# ChannelForge Alpha 4.6.11
+# ChannelForge Alpha 4.6.12
 
-- **Kids only in Rewind Cinema.** Switch it on to browse movies with recognized ratings suitable through age 16. R, TV-MA, 17/18+ and unrated movies are hidden. The toggle works with search, genre, decade and rating filters on Windows, Linux, Fire TV, Android phones, Android TV, onn. and Roku.
-- **Anime movies appear under Anime.** Studio now includes existing Anime tags and dedicated Anime-library classifications in Rewind’s exported genres. Classification survives duplicate copies across libraries. Ordinary Animation remains separate.
-- **Catalog compatibility.** Updated viewers also filter older Studios’ movie pages locally, with more-page controls retained. Updated Studio filters the complete catalog before pagination.
+- **A variety preset for shows and movies.** In Studio, choose **Shuffle shows in order + mix movies** to rotate one episode per available show while spreading shuffled movies throughout the lineup. Episodes advance by season and episode number, with specials after regular seasons. This uses library metadata for any creator and any titles, across Plex, Jellyfin and local sources.
+- **Separate chronological marathons.** Smart chronological marathon remains a separate preset. Original release order uses movie release dates and episode air dates; story order uses known timelines. It does not replace the variety preset.
+- **Arrange lineup matches playback.** Automatic previews now respect the selected preset and use the same saved shuffle seed as the guide. Delayed preview responses cannot overwrite a newer choice. If ordering cannot load, retry the preset or arrange the cards manually before continuing.
+- **New channels begin at their beginning.** The guide no longer wraps into a fictional previous cycle before the channel was created. A variety channel begins with each show's earliest selected regular episode, normally S1E1, and its clock continues independently of viewers.
 
-Update TV and Studio through System → Check for updates. Studio 4.6.11 supplies the corrected Anime catalog to every viewer. Existing channels, relay keys and VPS routes are preserved. The minimum publishing version remains 4.6.8.
-
-Kids only is a browsing filter based on the library’s supplied ratings, not a PIN-protected parental lock.
+Update Studio on Windows or Linux through **System → Check for updates**. Edit an existing channel and select the new variety preset to apply it; saving a changed preset restarts that lineup. Updating the app alone preserves existing channel clocks, selections, relay keys and VPS routes. All viewers receive the resulting guide through their existing channel connection.

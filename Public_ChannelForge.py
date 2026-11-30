@@ -54,7 +54,7 @@ from windows_distribution import clean_windows_update_cache, published_hash, rel
 
 APP_NAME = "Public_ChannelForge"
 APP_TITLE = "ChannelForge Studio"
-VERSION = "4.6.11"
+VERSION = "4.6.12"
 DISCOVERY_VERSION = VERSION.partition("-")[0]
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8787
@@ -2111,7 +2111,8 @@ def clean_channel(payload: dict, existing_id: str = "") -> dict:
         **{field: str(payload.get(field, "" if existing_id else asset_id))[:80]
            for field, asset_id in DEFAULT_CHANNEL_ARTWORK.items()},
         "branding": studio_branding.settings(payload.get("branding")),
-        "playback_mode": mode if mode in {"custom", "ordered", "shuffle", "shuffle_in_order", "marathon", "franchise"} else "ordered",
+        "playback_mode": mode if mode in {"custom", "ordered", "shuffle", "shuffle_in_order", "mixed_rotation", "marathon", "franchise"} else "ordered",
+        **({"lineup_seed": str(payload["lineup_seed"])} if re.fullmatch(r"[a-f0-9]{8,64}", str(payload.get("lineup_seed", ""))) else {}),
         **({"franchise_timeline_version": FRANCHISE_TIMELINE_VERSION,
             "franchise_order": "story" if payload.get("franchise_order") == "story" else "release"} if mode == "franchise" else {}),
         "updated_at": datetime.now(timezone.utc).isoformat(),
@@ -2166,6 +2167,8 @@ def save_channel(payload: dict, channel_id: str = "") -> dict:
 def preserve_lineup_preset(item: dict, previous: dict, payload: dict) -> None:
     restore = payload.get("restore_preset") is True
     mode = item["playback_mode"]
+    if mode == previous.get("playback_mode") and previous.get("lineup_seed") and not (restore or payload.get("lineup_reordered") is True):
+        item["lineup_seed"] = previous["lineup_seed"]
     if (mode == previous.get("playback_mode") == "franchise" and not restore
             and item["franchise_order"] == previous.get("franchise_order", "release")):
         item["franchise_timeline_version"] = previous.get("franchise_timeline_version", 1)
@@ -2331,7 +2334,7 @@ def schedule_position(channel: dict, moment: datetime | None = None, *, items: l
     durations = [max(1000, int(item.get("duration_ms", 1_800_000))) for item in items]
     cycle_ms = sum(durations)
     anchor = parse_timestamp(str(channel.get("schedule_anchor", "")))
-    elapsed_ms = (moment - anchor) // timedelta(milliseconds=1)
+    elapsed_ms = max(0, (moment - anchor) // timedelta(milliseconds=1))
     cycles, within = divmod(elapsed_ms, cycle_ms)
     cursor = anchor + timedelta(milliseconds=cycles * cycle_ms)
     for index, duration in enumerate(durations):
@@ -2348,6 +2351,9 @@ def schedule_window(channel: dict, start: datetime, end: datetime, *, items: lis
     if items is None:
         items = timeline_items(channel)
     if not items:
+        return []
+    start = max(start, parse_timestamp(str(channel.get("schedule_anchor", ""))))
+    if start >= end:
         return []
     if channel.get("air_until") and not channel.get("repeat_on_air"):
         finish = parse_timestamp(channel["air_until"])
@@ -2470,7 +2476,7 @@ def scheduled_items(channel: dict) -> list[dict]:
     if any(prohibited_adult_media(item) for item in items):
         raise ValueError("This lineup contains content prohibited by ChannelForge creator guidelines. Edit the channel to remove it.")
     mode = channel.get("playback_mode", "ordered")
-    seed = str(channel.get("shuffle_seed") or channel.get("id", "channel"))
+    seed = str(channel.get("shuffle_seed") or channel.get("lineup_seed") or channel.get("id", "channel"))
     def item_identity(item: dict) -> str:
         source = str(item.get("plex_server_id") or item.get("file_path") or "")
         return f'{source}:{item.get("id", "")}' if source else str(item.get("id", ""))
@@ -2489,6 +2495,41 @@ def scheduled_items(channel: dict) -> list[dict]:
             yield original, item
 
     stable_key = lambda item: hashlib.sha256(f"{seed}:{item_identity(item)}".encode()).hexdigest()
+    if mode == "mixed_rotation":
+        # One episode per available show per round. Movie slots are spread
+        # across the full rotation rather than exhausted in its opening round.
+        shows, movies = {}, []
+        for _, item in distinct_items():
+            if item.get("series") or item.get("type") == "episode":
+                shows.setdefault(series_group(item), []).append(item)
+            else:
+                movies.append(item)
+        ordered_movies = sorted(movies, key=stable_key)
+        if not shows:
+            return ordered_movies
+        names = sorted(shows, key=lambda name: hashlib.sha256(f"{seed}:show:{name}".encode()).digest())
+        queues = deque(iter(sorted(shows[name], key=lambda item: (int(item.get("season", 0)) == 0,
+                       int(item.get("season", 0)), int(item.get("episode", 0)), str(item.get("title", ""))))) for name in names)
+        episodes = []
+        while queues:
+            queue = queues.popleft()
+            item = next(queue, None)
+            if item is not None:
+                episodes.append(item)
+                queues.append(queue)
+        slots = {}
+        spacing = (len(episodes) + 1) / (len(ordered_movies) + 1)
+        for index, movie in enumerate(ordered_movies):
+            center = (index + 1) * spacing
+            first = max(1, min(len(episodes), int(center - spacing / 4)))
+            last = max(first, min(len(episodes), int(center + spacing / 4)))
+            jitter = int(stable_key(movie)[:8], 16) % (last - first + 1)
+            slots.setdefault(first + jitter, []).append(movie)
+        result = []
+        for position, episode in enumerate(episodes, 1):
+            result.append(episode)
+            result.extend(slots.get(position, []))
+        return result
     if mode == "shuffle" or (mode == "ordered" and channel.get("shuffle_seed")):
         return sorted(items, key=stable_key)
     if mode == "franchise":
@@ -5619,8 +5660,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(201, {"upload": result})
             payload = self.body(CHANNEL_SAVE_BODY_BYTES) if parsed.path in {"/api/channels", "/api/channels/lineup-preview"} else self.body()
             if parsed.path == "/api/channels/lineup-preview":
-                draft = clean_channel({**payload, "name": "Lineup preview", "number": "1", "playback_mode": "franchise"})
                 previous = next((channel for channel in channels() if channel["id"] == payload.get("channel_id")), None)
+                draft = clean_channel({**payload, "name": "Lineup preview", "number": "1", "playback_mode": payload.get("playback_mode", "franchise")}, previous["id"] if previous else "")
                 if previous:
                     preserve_lineup_preset(draft, previous, payload)
                 positions = {id(item): index for index, item in enumerate(draft["items"])}
