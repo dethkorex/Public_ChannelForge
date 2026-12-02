@@ -1,0 +1,35 @@
+name: Announce ChannelForge Alpha 5.0
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: announce-channelforge-alpha-5
+  cancel-in-progress: false
+
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post the verified public release to Discord
+        env:
+          RELEASE_WEBHOOK: ${{ secrets.CHANNELFORGE_DISCORD_WEBHOOK }}
+        run: |
+          set -euo pipefail
+          latest=https://api.github.com/repos/dethkorex/Public_ChannelForge/releases/latest
+          release=https://github.com/dethkorex/Public_ChannelForge/releases/tag/v5.0.0
+          image=https://github.com/dethkorex/Public_ChannelForge/releases/download/v5.0.0/ChannelForge-Alpha-5.0.png
+          test "$(curl -fsS "$latest" | jq -r .tag_name)" = v5.0.0
+          curl -fsSL "$image" -o "$RUNNER_TEMP/ChannelForge-Alpha-5.0.png"
+          jq -nc --arg release "$release" '{
+            content: "**ChannelForge Alpha Version 5.0 is live!**\n\nWatch with the Christmas Home theme, a three-hour Live TV Guide, and an updated Rewind Cinema. Continue Watching resumes your movies, with recommendations based on what you watch. Studio brings channel creation, scheduling, and sharing together with 15 branding themes.\n\nWindows, Linux, Android, and Fire TV downloads are available now. Roku Store updates arrive through Roku. If you try Cast to TV on Android, let us know what phone and receiver you used.\n\n[Download Alpha 5.0](\($release))",
+            allowed_mentions: {parse: []},
+            attachments: [{id: 0, filename: "ChannelForge-Alpha-5.0.png", description: "ChannelForge Alpha Version 5.0 release highlights"}]
+          }' > "$RUNNER_TEMP/discord-release.json"
+          curl -fsS -o "$RUNNER_TEMP/discord-receipt.json" \
+            -F "payload_json=<$RUNNER_TEMP/discord-release.json" \
+            -F "files[0]=@$RUNNER_TEMP/ChannelForge-Alpha-5.0.png;type=image/png" \
+            "${RELEASE_WEBHOOK}?wait=true"
+          jq -er '"Discord message " + .id + " posted in channel " + .channel_id' "$RUNNER_TEMP/discord-receipt.json"
