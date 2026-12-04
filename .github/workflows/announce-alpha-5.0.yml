@@ -1,35 +1,35 @@
-name: Announce ChannelForge Alpha 5.0
+name: Announce ChannelForge release
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Published stable release tag
+        required: true
+        type: string
 
 permissions: {}
 
 concurrency:
-  group: announce-channelforge-alpha-5
+  group: announce-channelforge-release
   cancel-in-progress: false
 
 jobs:
   announce:
     runs-on: ubuntu-latest
     steps:
-      - name: Post the verified public release to Discord
+      - name: Post verified public release notes to Discord
         env:
           RELEASE_WEBHOOK: ${{ secrets.CHANNELFORGE_DISCORD_WEBHOOK }}
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          latest=https://api.github.com/repos/dethkorex/Public_ChannelForge/releases/latest
-          release=https://github.com/dethkorex/Public_ChannelForge/releases/tag/v5.0.0
-          image=https://github.com/dethkorex/Public_ChannelForge/releases/download/v5.0.0/ChannelForge-Alpha-5.0.png
-          test "$(curl -fsS "$latest" | jq -r .tag_name)" = v5.0.0
-          curl -fsSL "$image" -o "$RUNNER_TEMP/ChannelForge-Alpha-5.0.png"
-          jq -nc --arg release "$release" '{
-            content: "**ChannelForge Alpha Version 5.0 is live!**\n\nWatch with the Christmas Home theme, a three-hour Live TV Guide, and an updated Rewind Cinema. Continue Watching resumes your movies, with recommendations based on what you watch. Studio brings channel creation, scheduling, and sharing together with 15 branding themes.\n\nWindows, Linux, Android, and Fire TV downloads are available now. Roku Store updates arrive through Roku. If you try Cast to TV on Android, let us know what phone and receiver you used.\n\n[Download Alpha 5.0](\($release))",
-            allowed_mentions: {parse: []},
-            attachments: [{id: 0, filename: "ChannelForge-Alpha-5.0.png", description: "ChannelForge Alpha Version 5.0 release highlights"}]
-          }' > "$RUNNER_TEMP/discord-release.json"
-          curl -fsS -o "$RUNNER_TEMP/discord-receipt.json" \
-            -F "payload_json=<$RUNNER_TEMP/discord-release.json" \
-            -F "files[0]=@$RUNNER_TEMP/ChannelForge-Alpha-5.0.png;type=image/png" \
-            "${RELEASE_WEBHOOK}?wait=true"
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          curl -fsS "https://api.github.com/repos/dethkorex/Public_ChannelForge/releases/tags/$RELEASE_TAG" -o "$RUNNER_TEMP/release.json"
+          jq -e --arg tag "$RELEASE_TAG" '.tag_name == $tag and .draft == false and .prerelease == false and (.assets|length) > 0' "$RUNNER_TEMP/release.json" >/dev/null
+          jq '{content: ("**" + .name + " is live!**\n\n" + .body + "\n\n" + .html_url), allowed_mentions: {parse: []}}' "$RUNNER_TEMP/release.json" > "$RUNNER_TEMP/discord-release.json"
+          if [ "$(jq -r '.content|length' "$RUNNER_TEMP/discord-release.json")" -gt 1950 ]; then
+            jq '{content: ("**" + .name + " is live!**\n\nLinux 5.2.1 fixes the missing-window startup failure on Arch/Omarchy and other Linux desktops. It restores access to the full Christmas interface, creator channels and Rewind Cinema. The download includes both Linux apps and a scan-first cleanup tool for obsolete TV copies.\n\nUse System → Check for Update. If TV will not open, update from Studio or download the Linux package directly.\n\nTested in Arch and Ubuntu 24.04 virtual X11 environments, including creator discovery, all TV menus and movie playback. Roku 5.2 is still in device testing.\n\n**Downloads and full changelog:** " + .html_url), allowed_mentions: {parse: []}}' "$RUNNER_TEMP/release.json" > "$RUNNER_TEMP/discord-release.json"
+          fi
+          curl -fsS -H 'Content-Type: application/json' --data-binary "@$RUNNER_TEMP/discord-release.json" "${RELEASE_WEBHOOK}?wait=true" -o "$RUNNER_TEMP/discord-receipt.json"
           jq -er '"Discord message " + .id + " posted in channel " + .channel_id' "$RUNNER_TEMP/discord-receipt.json"
