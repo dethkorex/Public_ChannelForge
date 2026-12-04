@@ -13,10 +13,22 @@ Roku Store installations receive updates through Roku.
 
 ## Ownership and reuse
 
-ChannelForge is proprietary software. Reusing its original source code, logos,
-branding, or other original project materials requires prior written permission
-from the applicable copyright holder. Official application packages remain
-available to download, install, and run. See [LICENSE](LICENSE).
+**ChannelForge is proprietary software. All rights reserved.**
 
-These terms apply prospectively. Licenses already granted for earlier copies and
-separate third-party licenses remain in effect; see [NOTICE](NOTICE).
+You may download, install and use the official applications. You may customize
+your own channels, settings and artwork using the supported features.
+
+Without the creator's prior written permission, you may not:
+
+- Redistribute, upload, mirror, repackage or sell the app, including unmodified copies.
+- Modify the app or its source code, publish derivatives, or reuse its original code or artwork in another project.
+- Remove copyright notices, claim the app or its branding as your own, or present an unofficial build as endorsed by the creator.
+
+Unauthorized copying, modification, redistribution or sale may result in takedown
+requests and legal action by the creator. Share links to the official downloads
+instead of re-uploading application packages. Request written permission from
+[the creator](https://github.com/dethkorex) before other uses.
+
+See [LICENSE](LICENSE) for the full terms and [NOTICE](NOTICE) for historical
+notices. Earlier license grants, separate third-party licenses and rights under
+applicable law remain in effect.

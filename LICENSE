@@ -1,28 +1,69 @@
-ChannelForge Proprietary Software Notice
+ChannelForge Proprietary License and Terms of Use
 
 Copyright (c) 2026 dethkorex (ChannelForge). All rights reserved.
 
-ChannelForge's original source code, application code, documentation, logos,
-branding and other original project assets are proprietary. Except as expressly
-permitted below, by a separate written agreement, or by applicable law, no
-permission is granted to copy, modify, create derivative works from, publish,
-redistribute, sublicense or sell these materials without prior written permission
-from the applicable copyright holder.
+1. Ownership
 
-Official application packages made available by the ChannelForge publisher may
-be downloaded, installed and run. This permission to use the official apps does
-not grant a license to reuse their source code or original artwork in another
-project, or to distribute modified or unofficial builds.
+ChannelForge, including its original application and source code, documentation,
+logos, branding, interface artwork and other original project materials, is
+proprietary. Ownership remains with the creator and the applicable copyright
+holders. Making an official app available free of charge does not make it open
+source or transfer ownership of any part of the project.
 
-Third-party components remain subject to their respective licenses and copyright
-notices. This notice does not restrict permissions those licenses grant.
+2. Permission to use the official apps
 
-This notice applies prospectively to ChannelForge-owned materials released under
-it. It does not revoke or replace licenses already granted for earlier copies,
-or relicense contributions owned by others. See NOTICE for the historical notice.
+You may download, install and run official, unmodified ChannelForge application
+packages obtained from the creator's authorized distribution channels. You may
+use the supported app features to create and manage your own channels, settings,
+media libraries and custom artwork. Your own content remains yours.
 
-For permission, contact the publisher through https://github.com/dethkorex.
+This limited permission does not authorize copying the project into another app,
+distributing application packages, or modifying the application or its source.
 
-THE MATERIALS ARE PROVIDED "AS IS", WITHOUT WARRANTIES OF ANY KIND, TO THE EXTENT
-PERMITTED BY APPLICABLE LAW.
+3. Written permission required
+
+Except as permitted by applicable law or a separate applicable license, you must
+obtain the creator's prior written permission before you:
+
+- Modify, adapt, translate, decompile, disassemble or reverse engineer the
+  application or its source code.
+- Copy or reuse ChannelForge's original code, interface artwork, logos, branding
+  or other original project materials in another project or product.
+- Publish, upload, host, mirror, redistribute, share, sublicense or repackage the
+  app or its code, whether the copies are modified or unmodified.
+- Sell the app, charge for copies, bundle it for sale, or commercially exploit
+  copies or derivatives of the project.
+- Remove or alter ownership, copyright, attribution or licensing notices.
+- Claim the app, its code or original assets as your own, or imply the creator
+  endorses an unofficial application, service or distribution.
+
+Sharing links to the creator's official download pages is permitted. Permission
+for one specific use does not authorize other uses unless expressly agreed in
+writing. Contact the creator at https://github.com/dethkorex to request permission.
+
+4. Enforcement
+
+Unauthorized copying, modification, redistribution, repackaging or sale is a
+violation of the creator's rights and these terms. The creator reserves the right
+to enforce those rights through available legal remedies, including takedown
+requests and legal action seeking damages or injunctive relief where available.
+Violations may also terminate the permissions granted by this license, subject
+to applicable law.
+
+5. Earlier releases and third-party materials
+
+These terms apply prospectively to ChannelForge-owned materials released under
+this license. They do not revoke permissions already granted for earlier copies,
+relicense contributions owned by others, or override separate third-party
+licenses. See NOTICE for the historical project notice. Third-party components,
+and any other materials separately licensed by their owners, remain governed by
+their respective licenses and required notices.
+
+6. No warranty
+
+TO THE EXTENT PERMITTED BY APPLICABLE LAW, THE SOFTWARE AND MATERIALS ARE PROVIDED
+"AS IS" AND "AS AVAILABLE", WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED.
+THE COPYRIGHT HOLDERS ARE NOT LIABLE FOR LOSS OR DAMAGE ARISING FROM THEIR USE.
+NOTHING IN THESE TERMS EXCLUDES RIGHTS OR LIABILITIES THAT CANNOT LAWFULLY BE
+EXCLUDED.
 
