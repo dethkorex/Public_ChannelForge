@@ -27,6 +27,8 @@ REGIONAL_ALIASES = {
         "REPUBLICTV.in": "RepublicTV.in@SD",
     },
     "us": {
+        "ACETV.us": "AceTV.us@KCKSLD",
+        "AWEPlus.us": "AWEPlus.us@KPVMLD",
         "Cornerstone.us": "CornerstoneTV.us@SD",
         "DENVR8.us": "Denver8TV.us@SD",
         "ABCWTXLTallahasseeFL.us": "ABC.us@WTXLTV",
@@ -42,6 +44,7 @@ REGIONAL_ALIASES = {
         "PBSKidsWestStream.us": "PBSKidsPacific.us@SD",
         "WNABDT.us": "Roar.us@WTVF",
         "WVVHCD.us": "WVVHCD181.us@HD",
+        "TYTTheYoungTurks.us": "TheYoungTurks.us@SD",
     },
     "ca": {
         "CAAmazingDiscoveries.ca": "AmazingDiscoveriesTV.ca@SD",
