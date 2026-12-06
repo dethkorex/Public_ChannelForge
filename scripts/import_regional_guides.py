@@ -29,6 +29,7 @@ REGIONAL_ALIASES = {
         "NBCWNYTAlbanyNY.us": "NBC.us@WNYT",
     },
     "ca": {
+        "CAGamePlus.ca": "GamePlus.ca@SD",
         "CITYNEWS247TORONTO.ca": "CityNewsToronto.ca@SD",
         "CITYNEWS247VANCOUVER.ca": "CityNewsVancouver.ca@SD",
         "NTVSTJOHN.ca": "NTV.ca@CJONDT",
