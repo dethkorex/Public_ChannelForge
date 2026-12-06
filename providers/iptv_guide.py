@@ -528,18 +528,19 @@ def cablecast_site_schedules(host, sites, feed_ids, now):
 
 def epgpw_us_schedule(feed_ids, now):
     channel_ids = {"AXSTV.us@SD": "464771", "SalemNewsChannel.us@SD": "501743"}
-    viewers = {xml_id: feed_ids[feed] for feed, xml_id in channel_ids.items() if feed in feed_ids}
-    if not viewers:
-        return {}
-
     from scripts.import_regional_guides import parse_schedule
 
-    try:
-        compressed = fetch_bounded("https://epg.pw/xmltv/epg_US.xml.gz", 35 * MAX_XML)
-        with GzipFile(fileobj=BytesIO(compressed)) as stream:
-            return parse_schedule(stream, viewers, now)
-    except (OSError, EOFError, ValueError, ElementTree.ParseError):
-        return {}
+    schedules = {}
+    for feed, xml_id in channel_ids.items():
+        viewer = feed_ids.get(feed)
+        if not viewer:
+            continue
+        try:
+            data = fetch_bounded(f"https://epg.pw/api/epg.xml?channel_id={xml_id}", MAX_XML)
+            schedules.update(parse_schedule(BytesIO(data), {xml_id: viewer}, now))
+        except (OSError, ValueError, ElementTree.ParseError):
+            continue
+    return schedules
 
 
 def refresh_schedule(feed_ids, now, include_regional=False):
