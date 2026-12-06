@@ -27,8 +27,14 @@ SHARED_SOURCE = "https://raw.githubusercontent.com/dethkorex/Public_ChannelForge
 XUMO_MAPPING = "https://raw.githubusercontent.com/iptv-org/epg/master/sites/xumo.tv/xumo.tv.channels.xml"
 XUMO_GUIDE = "https://valencia-app-mds.xumo.com/v2/epg/10006"
 # Some channels moved in the current Xumo lineup. Channel IDs still gate every match.
-XUMO_CURRENT_OFFSETS = {"99951318": 250, "99951328": 200, "99951545": 350, "99991121": 400, "99991742": 400}
-XUMO_FEED_ALIASES = {"99951318": "AmericanNinjaWarrior.us@SD"}
+XUMO_CURRENT_OFFSETS = {
+    "99951318": 250, "99951328": 200, "99951344": 350, "99951545": 350, "99991121": 400, "99991742": 400,
+}
+XUMO_FEED_ALIASES = {
+    "99951318": "AmericanNinjaWarrior.us@SD",
+    "99951344": "JoelOsteenNetwork.us@HD",
+    "99991651": "NBCLXHome.us@HD",
+}
 MAX_ATLAS_GZIP = 8 * MAX_XML
 MAX_ATLAS_XML = 48 * MAX_XML
 PLEX_US_ALIASES = {
