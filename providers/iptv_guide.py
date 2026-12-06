@@ -437,6 +437,22 @@ def stingray_canada_schedule(feed_ids, now):
         return {}
 
 
+def epgpw_us_schedule(feed_ids, now):
+    channel_ids = {"AXSTV.us@SD": "464771", "SalemNewsChannel.us@SD": "501743"}
+    viewers = {xml_id: feed_ids[feed] for feed, xml_id in channel_ids.items() if feed in feed_ids}
+    if not viewers:
+        return {}
+
+    from scripts.import_regional_guides import parse_schedule
+
+    try:
+        compressed = fetch_bounded("https://epg.pw/xmltv/epg_US.xml.gz", 35 * MAX_XML)
+        with GzipFile(fileobj=BytesIO(compressed)) as stream:
+            return parse_schedule(stream, viewers, now)
+    except (OSError, EOFError, ValueError, ElementTree.ParseError):
+        return {}
+
+
 def refresh_schedule(feed_ids, now, include_regional=False):
     schedules = {}
     try:
@@ -462,6 +478,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(cna_schedule(feed_ids, now))
         schedules.update(ion_plus_schedule(feed_ids, now))
         schedules.update(phillycam_schedule(feed_ids, now))
+        schedules.update(epgpw_us_schedule(feed_ids, now))
         for station in TELVUE_GUIDES:
             schedules.update(telvue_schedule(feed_ids, now, *station))
         schedules.update(additional_schedules({key: viewer for key, viewer in feed_ids.items()
