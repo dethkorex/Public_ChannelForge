@@ -547,6 +547,7 @@ def rakuten_schedule(feed_ids, now):
         "GloryKickboxing.us@Poland": ("glory-kickboxing", "pl"),
         "LoneStar.us@Poland": ("lone-star-new", "pl"),
         "PeopleAreAwesome.us@Poland": ("people-are-awesome-new", "pl"),
+        "MedTV.mt@SD": ("med-tv", "it"),
     }
     begin = now.replace(minute=0, second=0, microsecond=0)
     end = begin + timedelta(hours=20)
@@ -559,7 +560,7 @@ def rakuten_schedule(feed_ids, now):
         "epg_ends_at": end.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
         "epg_ends_at_timestamp": int(end.timestamp()),
     }
-    markets = {"uk": (18, "en"), "pl": (277, "pl")}
+    markets = {"uk": (18, "en"), "pl": (277, "pl"), "it": (36, "it")}
     schedules = {}
     for feed, (channel, market) in sources.items():
         viewer = feed_ids.get(feed)
