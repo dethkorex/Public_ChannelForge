@@ -583,6 +583,7 @@ def rakuten_schedule(feed_ids, now):
         "GloryKickboxing.us@Poland": ("glory-kickboxing", "pl"),
         "LoneStar.us@Poland": ("lone-star-new", "pl"),
         "PeopleAreAwesome.us@Poland": ("people-are-awesome-new", "pl"),
+        "RakutenViki.us@Poland": ("rakuten-viki-new", "pl"),
         "MedTV.mt@SD": ("med-tv", "it"),
     }
     begin = now.replace(minute=0, second=0, microsecond=0)
