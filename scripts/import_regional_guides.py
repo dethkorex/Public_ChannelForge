@@ -35,6 +35,7 @@ REGIONAL_ALIASES = {
         "CAGamePlus.ca": "GamePlus.ca@SD",
         "CITYNEWS247TORONTO.ca": "CityNewsToronto.ca@SD",
         "CITYNEWS247VANCOUVER.ca": "CityNewsVancouver.ca@SD",
+        "CP24HD.ca": "CP24.ca@SD",
         "NTVSTJOHN.ca": "NTV.ca@CJONDT",
     },
 }
