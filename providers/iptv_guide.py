@@ -458,6 +458,7 @@ CABLECAST_GUIDES = {
         1: "Access19.us@SD", 2: "MontgomeryChannel.us@SD",
     },
     "reflect-tuolumne.cablecast.tv": {1: "AccessTuolumne.us@SD"},
+    "reflect-greater-clackamas-county-tv.cablecast.tv": {1: "WillametteFallsMediaCenter.us@SD"},
     "reflect-brookline-interactive-group.cablecast.tv": {
         1: "BIGCommunityChannel.us@SD", 2: "BIGCivicChannel.us@SD",
     },
@@ -498,9 +499,13 @@ def cablecast_site_schedules(host, sites, feed_ids, now):
             continue
         if not isinstance(items, list):
             continue
+        channel_id = 2 if feed == "WillametteFallsMediaCenter.us@SD" else site
         programmes = {}
         for item in items:
-            if not isinstance(item, dict) or item.get("channelId") != site or item.get("deleted"):
+            if (
+                not isinstance(item, dict) or item.get("siteId") != site
+                or item.get("channelId") != channel_id or item.get("deleted")
+            ):
                 continue
             title = item.get("title")
             if not isinstance(title, str) or not title.strip():
