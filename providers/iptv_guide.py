@@ -533,6 +533,33 @@ def cablecast_site_schedules(host, sites, feed_ids, now):
     return schedules
 
 
+def ewtn_africa_asia_schedule(feed_ids, now):
+    viewer = feed_ids.get("EWTN.us@AfricaAsia")
+    if not viewer:
+        return {}
+    try:
+        url = f"https://origin.ewtn.com/tv/schedule/africa-asia/{now.date().isoformat()}"
+        html = fetch_bounded(url, 2 * MAX_XML).decode("utf-8")
+    except (OSError, ValueError):
+        return {}
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    programmes = {}
+    for row in html.split('<div class="schedule__link">'):
+        timing = re.search(r'data-kind="entry" data-datetime="([^"]+Z)" data-endtime="([^"]+Z)"', row)
+        title = re.search(r'<div class="schedule__title">\s*([^<]+)</div>', row)
+        if not timing or not title:
+            continue
+        try:
+            start, stop = (datetime.fromisoformat(value) for value in timing.groups())
+        except ValueError:
+            continue
+        name = unescape(title[1]).strip()[:180]
+        if name and start < stop and start < end and stop > begin:
+            key = int(start.timestamp()) * 1000
+            programmes[key] = {"title": name, "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp()) * 1000}
+    return {viewer: [programmes[key] for key in sorted(programmes)]} if programmes else {}
+
+
 def kpvm_prime_schedule(feed_ids, now):
     viewer = feed_ids.get("KPVMLD251.us@HD")
     if not viewer:
@@ -833,6 +860,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
         schedules.update(kpvm_prime_schedule(feed_ids, now))
+        schedules.update(ewtn_africa_asia_schedule(feed_ids, now))
         schedules.update(arirang_schedule(feed_ids, now))
         schedules.update(epgpw_us_schedule(feed_ids, now))
         for station in TELVUE_GUIDES:
