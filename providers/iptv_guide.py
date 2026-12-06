@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from gzip import GzipFile
 from io import BytesIO
 import json
+from hashlib import sha256
 import csv
 from pathlib import Path
 import re
@@ -896,6 +897,34 @@ def tvokids_schedule(feed_ids, now):
     return {viewer: programmes} if programmes else {}
 
 
+def smart_lifestyle_schedule(feed_ids, now):
+    """Use a visually verified weekly PDF only while its published bytes match."""
+    viewer = feed_ids.get("SmartLifeStyleTV.us@SD")
+    if not viewer:
+        return {}
+    try:
+        snapshot = json.loads(Path(__file__).with_name("smart_lifestyle_schedule.json").read_text(encoding="utf-8"))
+        data = fetch_bounded(snapshot["source"], MAX_XML)
+        if sha256(data).hexdigest() != snapshot["sha256"]:
+            return {}
+        local = ZoneInfo(snapshot["timezone"])
+    except (OSError, KeyError, ValueError):
+        return {}
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=24)
+    first = begin.astimezone(local).date()
+    rows = []
+    for offset in range(3):
+        day = first + timedelta(days=offset)
+        for event in snapshot["sunday_first"][(day.weekday() + 1) % 7]:
+            midnight = datetime.combine(day, datetime.min.time(), tzinfo=local)
+            start = midnight + timedelta(minutes=event["minute"])
+            stop = start + timedelta(minutes=event["duration"])
+            if start < end and stop > begin:
+                rows.append({"title": event["title"], "start_epoch_ms": int(start.timestamp()) * 1000,
+                             "stop_epoch_ms": int(stop.timestamp()) * 1000})
+    return {viewer: rows} if rows else {}
+
+
 def vsin_schedule(feed_ids, now):
     viewer = feed_ids.get("VSiN.us@SD")
     if not viewer:
@@ -1703,6 +1732,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(lexmedia_schedule(feed_ids, now))
         schedules.update(olelo_schedule(feed_ids, now))
         schedules.update(vsin_schedule(feed_ids, now))
+        schedules.update(smart_lifestyle_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
