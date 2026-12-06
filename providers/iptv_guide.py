@@ -534,29 +534,37 @@ def cablecast_site_schedules(host, sites, feed_ids, now):
     return schedules
 
 
-def rakuten_uk_schedule(feed_ids, now):
+def rakuten_schedule(feed_ids, now):
     sources = {
-        "NTDTVEnglish.us@USA": "ntd-tv",
-        "Strongman.us@UK": "strongman-champions-league",
+        "NTDTVEnglish.us@USA": ("ntd-tv", "uk"),
+        "Strongman.us@UK": ("strongman-champions-league", "uk"),
+        "BuzzfeedUnsolved.pl@FAST": ("filmrise-buzzfeed-unsolved", "pl"),
+        "WorldPokerTour.us@Poland": ("world-poker-tour", "pl"),
+        "GloryKickboxing.us@Poland": ("glory-kickboxing", "pl"),
+        "LoneStar.us@Poland": ("lone-star-new", "pl"),
+        "PeopleAreAwesome.us@Poland": ("people-are-awesome-new", "pl"),
     }
     begin = now.replace(minute=0, second=0, microsecond=0)
     end = begin + timedelta(hours=20)
-    query = urlencode({
-        "classification_id": 18, "device_identifier": "web", "locale": "en", "market_code": "uk",
+    query = {
+        "device_identifier": "web",
         "device_stream_audio_quality": "2.0", "device_stream_hdr_type": "NONE",
         "device_stream_video_quality": "FHD", "epg_duration_minutes": 360, "per_page": 50,
         "epg_starts_at": begin.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
         "epg_starts_at_timestamp": int(begin.timestamp()),
         "epg_ends_at": end.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
         "epg_ends_at_timestamp": int(end.timestamp()),
-    })
+    }
+    markets = {"uk": (18, "en"), "pl": (277, "pl")}
     schedules = {}
-    for feed, channel in sources.items():
+    for feed, (channel, market) in sources.items():
         viewer = feed_ids.get(feed)
         if not viewer:
             continue
+        classification, locale = markets[market]
+        params = urlencode(dict(query, classification_id=classification, locale=locale, market_code=market))
         try:
-            data = json.loads(fetch_bounded(f"https://gizmo.rakuten.tv/v3/live_channels/{channel}?{query}", MAX_XML))
+            data = json.loads(fetch_bounded(f"https://gizmo.rakuten.tv/v3/live_channels/{channel}?{params}", MAX_XML))
             station = data["data"]
             if station.get("id") != channel:
                 continue
@@ -940,7 +948,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(kpvm_prime_schedule(feed_ids, now))
         schedules.update(ewtn_africa_asia_schedule(feed_ids, now))
         schedules.update(shalom_world_schedule(feed_ids, now))
-        schedules.update(rakuten_uk_schedule(feed_ids, now))
+        schedules.update(rakuten_schedule(feed_ids, now))
         schedules.update(arirang_schedule(feed_ids, now))
         schedules.update(epgpw_us_schedule(feed_ids, now))
         for station in TELVUE_GUIDES:
