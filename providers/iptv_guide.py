@@ -444,14 +444,33 @@ def stingray_canada_schedule(feed_ids, now):
         return {}
 
 
-def detroit_schedule(feed_ids, now):
+CABLECAST_GUIDES = {
+    "reflect-detroit-vod.cablecast.tv": {
+        1: "DetroitChannel10.us@SD", 2: "DetroitChannel21.us@SD",
+        3: "DetroitChannel22.us@SD", 4: "DetroitChannel68.us@SD",
+    },
+    "reflect-stream-bronxnet.cablecast.tv": {
+        1: "BXOmni.us@SD", 3: "BXArts.us@SD", 4: "BXCulture.us@SD",
+        5: "BXInform.us@SD", 6: "BXInspire.us@SD",
+    },
+}
+
+
+def cablecast_schedule(feed_ids, now):
+    schedules = {}
+    for host, sites in CABLECAST_GUIDES.items():
+        schedules.update(cablecast_site_schedules(host, sites, feed_ids, now))
+    return schedules
+
+
+def cablecast_site_schedules(host, sites, feed_ids, now):
     schedules = {}
     start_window, stop_window = now - timedelta(hours=1), now + timedelta(hours=13)
-    for site, channel in enumerate((10, 21, 22, 68), 1):
-        viewer = feed_ids.get(f"DetroitChannel{channel}.us@SD")
+    for site, feed in sites.items():
+        viewer = feed_ids.get(feed)
         if not viewer:
             continue
-        url = f"https://reflect-detroit-vod.cablecast.tv/internetchannel/?site={site}"
+        url = f"https://{host}/internetchannel/?site={site}"
         try:
             html = fetch_bounded(url, 2 * MAX_XML).decode("utf-8")
             encoded = html.split('"scheduleItems":', 1)[1].lstrip()
@@ -524,7 +543,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(cna_schedule(feed_ids, now))
         schedules.update(ion_plus_schedule(feed_ids, now))
         schedules.update(phillycam_schedule(feed_ids, now))
-        schedules.update(detroit_schedule(feed_ids, now))
+        schedules.update(cablecast_schedule(feed_ids, now))
         schedules.update(epgpw_us_schedule(feed_ids, now))
         for station in TELVUE_GUIDES:
             schedules.update(telvue_schedule(feed_ids, now, *station))
