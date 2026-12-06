@@ -885,6 +885,44 @@ def tvokids_schedule(feed_ids, now):
     return {viewer: programmes} if programmes else {}
 
 
+def world_harvest_schedule(feed_ids, now):
+    viewer = feed_ids.get("WorldHarvestTV.us@SD")
+    if not viewer:
+        return {}
+    try:
+        request = Request("https://wht.tv/tv-guide/", headers={"User-Agent": "Mozilla/5.0", "Accept": "text/html"})
+        html = fetch_bounded(request, 2 * MAX_XML).decode("utf-8")
+        zone = ZoneInfo("America/New_York")
+    except (OSError, ValueError, KeyError):
+        return {}
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    entries = {}
+    blocks = re.split(r'<li\b[^>]*\bdata-showdate="(\d{8})"[^>]*>', html)
+    for day, block in zip(blocks[1::2], blocks[2::2]):
+        entry = block.split("</li>", 1)[0]
+        airing = re.search(
+            r'class="large-date">(\d{1,2}:\d{2})<span class="am-pm">([ap])\s'
+            r'<span class="select_timezone">ET</span>', entry,
+        )
+        title = re.search(r'class="title titan-show-searchable">([^<]+)</div>', entry)
+        if not (airing and title):
+            continue
+        try:
+            start = datetime.strptime(f"{day} {airing[1]} {airing[2].upper()}M", "%Y%m%d %I:%M %p")
+        except ValueError:
+            continue
+        start = start.replace(tzinfo=zone).astimezone(timezone.utc)
+        entries[start] = unescape(title[1]).strip()[:180]
+    starts = sorted(entries)
+    rows = [
+        {"title": entries[start], "start_epoch_ms": int(start.timestamp()) * 1000,
+         "stop_epoch_ms": int(stop.timestamp()) * 1000}
+        for start, stop in zip(starts, starts[1:])
+        if entries[start] and stop > begin and start < end and stop - start <= timedelta(hours=4)
+    ]
+    return {viewer: rows} if rows else {}
+
+
 def amazing_facts_schedule(feed_ids, now):
     viewer = feed_ids.get("AmazingFactsTV.us@SD")
     if not viewer:
@@ -1243,6 +1281,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(atxn_schedule(feed_ids, now))
         schedules.update(catholic_tv_schedule(feed_ids, now))
         schedules.update(amazing_facts_schedule(feed_ids, now))
+        schedules.update(world_harvest_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
