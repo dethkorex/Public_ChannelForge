@@ -408,6 +408,26 @@ def bbc_south_asia_schedule(feed_ids, now):
     return {viewer: rows} if rows else {}
 
 
+def stingray_90s_schedule(feed_ids, now):
+    viewer = feed_ids.get("StingrayNothinBut90s.ca@SD")
+    if not viewer:
+        return {}
+    try:
+        compressed = fetch_bounded("https://epg.pw/xmltv/epg_CA.xml.gz", 8 * MAX_XML)
+        with GzipFile(fileobj=BytesIO(compressed)) as stream:
+            data = stream.read(MAX_ATLAS_XML + 1)
+        if len(data) > MAX_ATLAS_XML or b"<!DOCTYPE" in data.upper():
+            return {}
+        root = ElementTree.fromstring(data)
+        channel = root.find("channel[@id='524956']")
+        if channel is None or not any(re.sub(r"[^a-z0-9]", "", name.text.casefold()) == "stingraynothinbut90s"
+                                      for name in channel.findall("display-name") if name.text):
+            return {}
+        return matched_programs(data, now, {"524956": viewer})
+    except (OSError, EOFError, ValueError, ElementTree.ParseError):
+        return {}
+
+
 def refresh_schedule(feed_ids, now, include_regional=False):
     schedules = {}
     try:
@@ -427,6 +447,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     except (OSError, ValueError, ElementTree.ParseError):
         pass
     if include_regional:
+        schedules.update(stingray_90s_schedule(feed_ids, now))
         schedules.update(bbc_south_asia_schedule(feed_ids, now))
         schedules.update(trt_world_schedule(feed_ids, now))
         schedules.update(cna_schedule(feed_ids, now))
