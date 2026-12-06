@@ -538,6 +538,40 @@ def cablecast_site_schedules(host, sites, feed_ids, now):
     return schedules
 
 
+def english_club_schedule(feed_ids, now):
+    viewer = feed_ids.get("EnglishClubTV.uk@SD")
+    if not viewer:
+        return {}
+    try:
+        html = fetch_bounded("https://english-club.tv/channels/schedule/", 2 * MAX_XML).decode("utf-8")
+        calendar, schedule = html.split('<div id="page_schedule">', 1)
+    except (OSError, ValueError):
+        return {}
+    dates = re.findall(r'class="up_text">[^<]+<br>(\d\d\.\d\d\.\d{4})', calendar)
+    days = re.split(r'<div\s+class="box[^"]*"[^>]*>', schedule)[1:]
+    if len(dates) != 7 or len(days) != len(dates):
+        return {}
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    programmes = []
+    for date, day in zip(dates, days):
+        slots = []
+        for clock, raw_title in re.findall(r"<div class='stroka'[^>]*>\s*<b>(\d\d:\d\d)</b>\s*([^<]+)", day):
+            try:
+                start = datetime.strptime(f"{date} {clock}", "%d.%m.%Y %H:%M").replace(tzinfo=timezone.utc)
+            except ValueError:
+                continue
+            title = unescape(raw_title).strip()[:180]
+            if title:
+                slots.append((start, title))
+        for (start, title), (stop, _) in zip(slots, slots[1:]):
+            if start < end and stop > begin and timedelta(0) < stop - start <= timedelta(hours=2):
+                programmes.append({
+                    "title": title, "start_epoch_ms": int(start.timestamp()) * 1000,
+                    "stop_epoch_ms": int(stop.timestamp()) * 1000,
+                })
+    return {viewer: programmes} if programmes else {}
+
+
 def rakuten_schedule(feed_ids, now):
     sources = {
         "NTDTVEnglish.us@USA": ("ntd-tv", "uk"),
@@ -954,6 +988,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(ewtn_africa_asia_schedule(feed_ids, now))
         schedules.update(shalom_world_schedule(feed_ids, now))
         schedules.update(rakuten_schedule(feed_ids, now))
+        schedules.update(english_club_schedule(feed_ids, now))
         schedules.update(arirang_schedule(feed_ids, now))
         schedules.update(epgpw_us_schedule(feed_ids, now))
         for station in TELVUE_GUIDES:
