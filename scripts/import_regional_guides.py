@@ -21,7 +21,11 @@ COUNTRIES = {
 }
 SIMULCASTS = {"Channel4.uk@UK"}
 REGIONAL_ALIASES = {
-    "in": {"CNNNews18..in": "CNNNews18.in@SD"},
+    "in": {
+        "CNNNews18..in": "CNNNews18.in@SD",
+        "INDIATODAY.in": "IndiaToday.in@SD",
+        "REPUBLICTV.in": "RepublicTV.in@SD",
+    },
     "us": {
         "ABCWTXLTallahasseeFL.us": "ABC.us@WTXLTV",
         "CBSWHIODaytonOH.us": "CBS.us@WHIOTV",
@@ -37,6 +41,7 @@ REGIONAL_ALIASES = {
         "CITYNEWS247VANCOUVER.ca": "CityNewsVancouver.ca@SD",
         "CP24HD.ca": "CP24.ca@SD",
         "NTVSTJOHN.ca": "NTV.ca@CJONDT",
+        "StingrayDJazz.ca": "StingrayDJAZZ.ca@SD",
     },
 }
 BAD_TITLES = {"channel no longer available", "no programming information", "off air", "to be announced"}
