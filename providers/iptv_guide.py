@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from gzip import GzipFile
 from io import BytesIO
 import json
+import csv
 from pathlib import Path
 import re
 from threading import Lock
@@ -890,6 +891,33 @@ def tvokids_schedule(feed_ids, now):
     return {viewer: programmes} if programmes else {}
 
 
+def floracing_schedule(feed_ids, now):
+    viewer = feed_ids.get("FloRacing.us@HD")
+    if not viewer:
+        return {}
+    url = ("https://docs.google.com/spreadsheets/d/e/"
+           "2PACX-1vTODizwIZdGrjsBP0-lqPmoPN7Y8gyuH5NltxbS7sl8AarWbj_1h1Hszdmw2FsOHCHIsoFmB883iGM3/"
+           "pub?gid=833673382&single=true&output=csv")
+    try:
+        data = fetch_bounded(url, MAX_XML).decode("utf-8")
+        zone = ZoneInfo("America/Chicago")
+    except (OSError, ValueError, KeyError):
+        return {}
+    rows = []
+    for row in csv.reader(data.splitlines()):
+        if len(row) != 4 or not row[1].strip():
+            continue
+        try:
+            start = datetime.strptime(row[0] + " " + row[2], "%m/%d/%Y %I:%M %p").replace(tzinfo=zone)
+            stop = datetime.strptime(row[0] + " " + row[3], "%m/%d/%Y %I:%M %p").replace(tzinfo=zone)
+        except ValueError:
+            continue
+        if start < stop and start < now + timedelta(hours=13) and stop > now - timedelta(hours=1):
+            rows.append({"title": row[1].strip()[:180], "start_epoch_ms": int(start.timestamp()) * 1000,
+                         "stop_epoch_ms": int(stop.timestamp()) * 1000})
+    return {viewer: sorted(rows, key=lambda row: row["start_epoch_ms"])} if rows else {}
+
+
 def glc_schedule(feed_ids, now):
     viewer = feed_ids.get("GodsLearningChannel.us@KPCBDT")
     if not viewer:
@@ -1510,6 +1538,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(elevation_stirr_schedule(feed_ids, now))
         schedules.update(mad_river_schedule(feed_ids, now))
         schedules.update(glc_schedule(feed_ids, now))
+        schedules.update(floracing_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
