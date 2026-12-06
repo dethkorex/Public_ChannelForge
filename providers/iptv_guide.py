@@ -12,6 +12,7 @@ import re
 from threading import Lock
 from time import monotonic
 from urllib.request import Request, urlopen
+from urllib.parse import urlencode
 from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
 
@@ -533,6 +534,51 @@ def cablecast_site_schedules(host, sites, feed_ids, now):
     return schedules
 
 
+def rakuten_uk_schedule(feed_ids, now):
+    sources = {
+        "NTDTVEnglish.us@USA": "ntd-tv",
+        "Strongman.us@UK": "strongman-champions-league",
+    }
+    begin = now.replace(minute=0, second=0, microsecond=0)
+    end = begin + timedelta(hours=20)
+    query = urlencode({
+        "classification_id": 18, "device_identifier": "web", "locale": "en", "market_code": "uk",
+        "device_stream_audio_quality": "2.0", "device_stream_hdr_type": "NONE",
+        "device_stream_video_quality": "FHD", "epg_duration_minutes": 360, "per_page": 50,
+        "epg_starts_at": begin.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+        "epg_starts_at_timestamp": int(begin.timestamp()),
+        "epg_ends_at": end.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+        "epg_ends_at_timestamp": int(end.timestamp()),
+    })
+    schedules = {}
+    for feed, channel in sources.items():
+        viewer = feed_ids.get(feed)
+        if not viewer:
+            continue
+        try:
+            data = json.loads(fetch_bounded(f"https://gizmo.rakuten.tv/v3/live_channels/{channel}?{query}", MAX_XML))
+            station = data["data"]
+            if station.get("id") != channel:
+                continue
+            events = station["live_programs"]
+        except (AttributeError, OSError, KeyError, TypeError, ValueError):
+            continue
+        programmes = {}
+        for event in events:
+            try:
+                start = datetime.fromisoformat(event["starts_at"])
+                stop = datetime.fromisoformat(event["ends_at"])
+                title = event["title"].strip()[:180]
+            except (AttributeError, KeyError, TypeError, ValueError):
+                continue
+            if title and start.tzinfo and stop.tzinfo and start < stop and start < end and stop > begin:
+                key = int(start.timestamp()) * 1000
+                programmes[key] = {"title": title, "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp()) * 1000}
+        if programmes:
+            schedules[viewer] = [programmes[key] for key in sorted(programmes)]
+    return schedules
+
+
 def shalom_world_schedule(feed_ids, now):
     viewer = feed_ids.get("ShalomWorld.us@NorthAmerica")
     if not viewer:
@@ -894,6 +940,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(kpvm_prime_schedule(feed_ids, now))
         schedules.update(ewtn_africa_asia_schedule(feed_ids, now))
         schedules.update(shalom_world_schedule(feed_ids, now))
+        schedules.update(rakuten_uk_schedule(feed_ids, now))
         schedules.update(arirang_schedule(feed_ids, now))
         schedules.update(epgpw_us_schedule(feed_ids, now))
         for station in TELVUE_GUIDES:
