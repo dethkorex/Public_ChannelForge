@@ -21,6 +21,7 @@ COUNTRIES = {
 }
 SIMULCASTS = {"Channel4.uk@UK"}
 REGIONAL_ALIASES = {
+    "in": {"CNNNews18..in": "CNNNews18.in@SD"},
     "us": {
         "ABCWTXLTallahasseeFL.us": "ABC.us@WTXLTV",
         "CBSWHIODaytonOH.us": "CBS.us@WHIOTV",
