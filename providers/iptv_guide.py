@@ -230,6 +230,7 @@ def xumo_schedule(feed_ids, now):
 
 
 TELVUE_GUIDES = (
+    ("ScottsdaleChannel11.us@SD", "https://svnguide.scottsdaleaz.gov", 1, "Scottsdale Video Network"),
     ("LLBNHisLight.us@SD", "https://hislighthd.hostedbroadcasting.com", 3, "Channel 1"),
     ("AFTV.us@SD", "https://cbb.accessfram.tv:50447", 1, "AFTV Channel"),
     ("DerryTV17.us@SD", "https://playout.derrycam.org:5443", 1, "Ch16 Government"),
@@ -255,7 +256,9 @@ def telvue_schedule(feed_ids, now, feed, origin, number, name):
     if not viewer:
         return {}
     try:
-        data = fetch_bounded(f"{origin}/xml/schedule?channel={number}&limit=100&hours=36", MAX_XML)
+        request = Request(f"{origin}/xml/schedule?channel={number}&limit=100&hours=36",
+                          headers={"User-Agent": "Mozilla/5.0"})
+        data = fetch_bounded(request, MAX_XML)
         if b"<!DOCTYPE" in data.upper():
             return {}
         root = ElementTree.fromstring(data)
