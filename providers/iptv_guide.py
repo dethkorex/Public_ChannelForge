@@ -42,6 +42,7 @@ PLEX_US_ALIASES = {
     "6a1610bebdf296985fd95603-69d80ed5db43551137a2ff86": "OnPatrolLive.us@HD",
     "6a1610bebdf296985fd95603-64f0d3ddc2bc9b9001d46ea4": "ReelzFamousInfamous.us@HD",
 }
+SAMSUNG_US_ALIASES = {"USBC44000226R": "bonappetit.us@SD"}
 _lock = Lock()
 _checked = float("-inf")
 _programs = {}
@@ -147,6 +148,9 @@ def additional_schedules(feed_ids, now):
     for guide_id, feed in PLEX_US_ALIASES.items():
         if feed in feed_ids:
             candidates.setdefault("Plex/us", {})[guide_id] = feed_ids[feed]
+    for guide_id, feed in SAMSUNG_US_ALIASES.items():
+        if feed in feed_ids:
+            candidates.setdefault("SamsungTVPlus/us", {})[guide_id] = feed_ids[feed]
 
     def load(item):
         path, matches = item
