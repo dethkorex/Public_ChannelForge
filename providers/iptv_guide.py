@@ -288,6 +288,32 @@ def phillycam_schedule(feed_ids, now):
     return {viewer: rows} if rows else {}
 
 
+def ion_plus_schedule(feed_ids, now):
+    viewer = feed_ids.get("IONPlus.us@East")
+    if not viewer:
+        return {}
+    eastern = now.astimezone(ZoneInfo("America/New_York"))
+    first = eastern.date() - timedelta(days=1)
+    last = eastern.date() + timedelta(days=1)
+    address = ("https://api.scrippscloud.com/scheduler/schedules/v2/ion_plus"
+               f"?ordering=start_ts_parse&start_date__range={first},{last}&limit=100&offset=0")
+    try:
+        payload = json.loads(fetch_bounded(address, 2 * MAX_XML))
+    except (OSError, ValueError):
+        return {}
+    cutoff = int((now - timedelta(hours=1)).timestamp())
+    horizon = int((now + timedelta(hours=24)).timestamp())
+    rows = {}
+    for item in payload.get("results", []):
+        if item.get("network") != "ION_PLUS":
+            continue
+        start, stop = item.get("start_ts_parse"), item.get("end_ts_parse")
+        title = str(item.get("program") or "").strip()[:180]
+        if title and isinstance(start, int) and isinstance(stop, int) and stop > max(start, cutoff) and start < horizon:
+            rows[start] = {"title": title, "start_epoch_ms": start * 1000, "stop_epoch_ms": stop * 1000}
+    return {viewer: [rows[start] for start in sorted(rows)]} if rows else {}
+
+
 def refresh_schedule(feed_ids, now, include_regional=False):
     schedules = {}
     try:
@@ -307,6 +333,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     except (OSError, ValueError, ElementTree.ParseError):
         pass
     if include_regional:
+        schedules.update(ion_plus_schedule(feed_ids, now))
         schedules.update(phillycam_schedule(feed_ids, now))
         for station in TELVUE_GUIDES:
             schedules.update(telvue_schedule(feed_ids, now, *station))
