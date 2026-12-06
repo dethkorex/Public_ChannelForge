@@ -23,6 +23,8 @@ REGIONAL_GUIDE_BASE = "https://raw.githubusercontent.com/matthuisman/i.mjh.nz/ma
 SHARED_SOURCE = "https://raw.githubusercontent.com/dethkorex/Public_ChannelForge/main/directory/program-guide.json"
 XUMO_MAPPING = "https://raw.githubusercontent.com/iptv-org/epg/master/sites/xumo.tv/xumo.tv.channels.xml"
 XUMO_GUIDE = "https://valencia-app-mds.xumo.com/v2/epg/10006"
+# Some channels moved in the current Xumo lineup. Channel IDs still gate every match.
+XUMO_CURRENT_OFFSETS = {"99951328": 200, "99951545": 350, "99991121": 400, "99991742": 400}
 MAX_ATLAS_GZIP = 8 * MAX_XML
 MAX_ATLAS_XML = 48 * MAX_XML
 _lock = Lock()
@@ -157,7 +159,7 @@ def xumo_schedule(feed_ids, now):
         viewer = feed_ids.get(row.get("xmltv_id"))
         offset, _, station = row.get("site_id", "").partition("#")
         if viewer and row.get("lang") == "en" and offset.isdecimal() and station.isdecimal():
-            offsets.setdefault(int(offset), {})[station] = viewer
+            offsets.setdefault(XUMO_CURRENT_OFFSETS.get(station, int(offset)), {})[station] = viewer
     begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
     block = begin.replace(hour=begin.hour // 6 * 6, minute=0, second=0, microsecond=0)
     items = []
