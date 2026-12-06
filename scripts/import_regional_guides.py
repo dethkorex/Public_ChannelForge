@@ -20,18 +20,34 @@ COUNTRIES = {
     "de": "germany", "pt": "portugal", "qa": "qatar", "ae": "uae",
 }
 SIMULCASTS = {"Channel4.uk@UK"}
+REGIONAL_ALIASES = {
+    "us": {
+        "ABCWTXLTallahasseeFL.us": "ABC.us@WTXLTV",
+        "CBSWHIODaytonOH.us": "CBS.us@WHIOTV",
+        "CNNInternationalNorthAmerica.us": "CNNInternational.us@NorthAmerica",
+        "FOXKRIVHOUSTONTX.us": "Fox.us@KRIV",
+        "NBCWNYTAlbanyNY.us": "NBC.us@WNYT",
+    },
+    "ca": {
+        "CITYNEWS247TORONTO.ca": "CityNewsToronto.ca@SD",
+        "CITYNEWS247VANCOUVER.ca": "CityNewsVancouver.ca@SD",
+        "NTVSTJOHN.ca": "NTV.ca@CJONDT",
+    },
+}
 BAD_TITLES = {"channel no longer available", "no programming information", "off air", "to be announced"}
 READ_SIZE = 128 * 1024
 MAX_XML_SIZE = 256 * 1024 * 1024
 
 
 def station_ids(mapping, country):
-    return {
+    exact = {
         station: viewer
         for feed_id, viewer in mapping.items()
         for station, _, variant in [feed_id.partition("@")]
         if station.endswith("." + country) and (variant in {"SD", "HD", "UHD"} or feed_id in SIMULCASTS)
     }
+    return exact | {source: mapping[variant] for source, variant in REGIONAL_ALIASES.get(country, {}).items()
+                    if variant in mapping}
 
 
 def programme(element, first, last):
