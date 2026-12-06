@@ -688,6 +688,22 @@ def network_schedule(feed_ids, now):
     return schedules
 
 
+def arirang_schedule(feed_ids, now):
+    viewer = feed_ids.get("ArirangTV.kr@HD")
+    if not viewer:
+        return {}
+    from scripts.import_regional_guides import parse_schedule
+
+    try:
+        data = fetch_bounded(
+            "https://raw.githubusercontent.com/acidjesuz/EPGTalk/master/UK_guide.xml.gz", 16 * MAX_XML,
+        )
+        with GzipFile(fileobj=BytesIO(data)) as stream:
+            return parse_schedule(stream, {"I72.119081.schedulesdirect.org": viewer}, now)
+    except (OSError, EOFError, ValueError, ElementTree.ParseError):
+        return {}
+
+
 def epgpw_us_schedule(feed_ids, now):
     channel_ids = {"AXSTV.us@SD": "464771", "SalemNewsChannel.us@SD": "501743"}
     from scripts.import_regional_guides import parse_schedule
@@ -735,6 +751,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(tvokids_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
+        schedules.update(arirang_schedule(feed_ids, now))
         schedules.update(epgpw_us_schedule(feed_ids, now))
         for station in TELVUE_GUIDES:
             schedules.update(telvue_schedule(feed_ids, now, *station))
