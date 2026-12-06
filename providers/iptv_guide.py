@@ -887,6 +887,40 @@ def tvokids_schedule(feed_ids, now):
     return {viewer: programmes} if programmes else {}
 
 
+def elevation_stirr_schedule(feed_ids, now):
+    viewer = feed_ids.get("ElevationChurchNetwork.us@HD")
+    if not viewer:
+        return {}
+    url = "https://www.caigi.app/channel/stirr/elevation-church.html"
+    try:
+        request = Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "text/html"})
+        html = fetch_bounded(request, MAX_XML).decode("utf-8")
+    except (OSError, ValueError):
+        return {}
+    programmes = {}
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    for metadata in re.findall(r'<script[^>]+type="application/ld\+json"[^>]*>(.*?)</script>', html, re.S):
+        try:
+            graph = json.loads(metadata)["@graph"]
+        except (ValueError, TypeError, KeyError):
+            continue
+        for event in graph:
+            try:
+                if (event.get("@type") != "BroadcastEvent"
+                        or event.get("publishedOn", {}).get("@id") != url.replace("www.", "") + "#service"):
+                    continue
+                start = datetime.fromisoformat(event["startDate"])
+                stop = datetime.fromisoformat(event["endDate"])
+                title = event["name"].strip()[:180]
+            except (ValueError, TypeError, KeyError, AttributeError):
+                continue
+            if title and start.tzinfo and stop.tzinfo and start < min(stop, end) and stop > begin:
+                key = int(start.timestamp()) * 1000
+                programmes[key] = {"title": title, "start_epoch_ms": key,
+                                   "stop_epoch_ms": int(stop.timestamp()) * 1000}
+    return {viewer: [programmes[key] for key in sorted(programmes)]} if programmes else {}
+
+
 def stingray_samsung_schedule(feed_ids, now):
     channels = {
         "ZenLIFEbyStingray.ca@HD": "zenlife-by-stingray",
@@ -1381,6 +1415,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(akc_breeds_schedule(feed_ids, now))
         schedules.update(cricket_gold_schedule(feed_ids, now))
         schedules.update(stingray_samsung_schedule(feed_ids, now))
+        schedules.update(elevation_stirr_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
