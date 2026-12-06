@@ -526,6 +526,43 @@ def cablecast_site_schedules(host, sites, feed_ids, now):
     return schedules
 
 
+def outdoor_america_schedule(feed_ids, now):
+    viewer = feed_ids.get("OutdoorAmerica.us@SD")
+    if not viewer:
+        return {}
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    eastern = ZoneInfo("America/New_York")
+    first_day, last_day = begin.astimezone(eastern).date(), end.astimezone(eastern).date()
+    programmes = {}
+    for offset in range((last_day - first_day).days + 1):
+        day = first_day + timedelta(days=offset)
+        try:
+            html = fetch_bounded(f"https://www.outdooramerica.com/schedule/{day}", 2 * MAX_XML).decode("utf-8")
+        except (OSError, ValueError):
+            continue
+        for document in re.findall(r'<script[^>]*type="application/ld\+json"[^>]*>(.*?)</script>', html, re.S):
+            try:
+                data = json.loads(document)
+                for node in data.get("@graph", []):
+                    if node.get("@type") != "ItemList":
+                        continue
+                    for listing in node.get("itemListElement", []):
+                        event = listing.get("item", {})
+                        if event.get("@type") != "BroadcastEvent":
+                            continue
+                        title = event["name"].strip()[:180]
+                        start = datetime.fromisoformat(event["startDate"])
+                        stop = datetime.fromisoformat(event["endDate"])
+                        if title and start < stop and start < end and stop > begin:
+                            key = int(start.timestamp() * 1000)
+                            programmes[key] = {
+                                "title": title, "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp() * 1000),
+                            }
+            except (AttributeError, KeyError, TypeError, ValueError):
+                continue
+    return {viewer: [programmes[key] for key in sorted(programmes)]} if programmes else {}
+
+
 def tvokids_schedule(feed_ids, now):
     viewer = feed_ids.get("TVOKids.ca@SD")
     if not viewer:
@@ -643,6 +680,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(cablecast_schedule(feed_ids, now))
         schedules.update(network_schedule(feed_ids, now))
         schedules.update(tvokids_schedule(feed_ids, now))
+        schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(epgpw_us_schedule(feed_ids, now))
         for station in TELVUE_GUIDES:
             schedules.update(telvue_schedule(feed_ids, now, *station))
