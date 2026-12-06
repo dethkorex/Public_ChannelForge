@@ -885,6 +885,17 @@ def tvokids_schedule(feed_ids, now):
     return {viewer: programmes} if programmes else {}
 
 
+def cricket_gold_schedule(feed_ids, now):
+    viewer = feed_ids.get("CricketGold.au@SD")
+    if not viewer:
+        return {}
+    try:
+        data = fetch_bounded("https://i.mjh.nz/au/Sydney/epg.xml", MAX_ATLAS_XML)
+        return matched_programs(data, now, {"mjh-cricketgold-fast": viewer})
+    except (OSError, ValueError, ElementTree.ParseError):
+        return {}
+
+
 def akc_breeds_schedule(feed_ids, now):
     viewer = feed_ids.get("AKCTVMeettheBreeds.us@SD")
     if not viewer:
@@ -1328,6 +1339,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(amazing_facts_schedule(feed_ids, now))
         schedules.update(world_harvest_schedule(feed_ids, now))
         schedules.update(akc_breeds_schedule(feed_ids, now))
+        schedules.update(cricket_gold_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
