@@ -12,10 +12,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("catalog", type=Path, help="IPTV catalog directory or JSON feed-to-viewer ID mapping")
     parser.add_argument("output", type=Path)
+    parser.add_argument("--regional-cache", type=Path)
     args = parser.parse_args()
     feed_ids = feed_mapping(args.catalog) if args.catalog.is_dir() else json.loads(args.catalog.read_text(encoding="utf-8"))
     now = datetime.now(timezone.utc)
     schedules = refresh_schedule(feed_ids, now, include_regional=True)
+    if args.regional_cache and args.regional_cache.is_file():
+        regional = json.loads(args.regional_cache.read_text(encoding="utf-8"))
+        for key, rows in regional.items():
+            schedules.setdefault(key, rows)
     if len(schedules) < 2:
         raise SystemExit("The multi-channel XMLTV source is unavailable. Retaining the previous guide.")
     begin = int((now - timedelta(hours=1)).timestamp()) * 1000

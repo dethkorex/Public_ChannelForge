@@ -2,6 +2,7 @@ name: Refresh public TV listings
 on:
   schedule:
     - cron: '17 */3 * * *'
+    - cron: '29 19 * * *'
   workflow_dispatch:
 permissions:
   contents: write
@@ -17,12 +18,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m scripts.publish_iptv_guide directory/program-guide-feeds.json directory/program-guide.json
+      - name: Refresh regional XMLTV sources once daily
+        if: github.event.schedule == '29 19 * * *'
+        run: python -m scripts.import_regional_guides directory/program-guide-feeds.json directory/regional-guide.json
+      - run: python -m scripts.publish_iptv_guide directory/program-guide-feeds.json directory/program-guide.json --regional-cache directory/regional-guide.json
       - name: Publish fresh listings
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- directory/program-guide.json
+          git add -- directory/program-guide.json directory/regional-guide.json
           git diff --cached --quiet && exit 0
           git commit -m 'Refresh public TV listings'
           git pull --rebase
