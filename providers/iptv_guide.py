@@ -893,6 +893,48 @@ def tvokids_schedule(feed_ids, now):
     return {viewer: programmes} if programmes else {}
 
 
+def olelo_schedule(feed_ids, now):
+    """Read the dated four-channel grid embedded by Olelo's official site."""
+    channels = {f"OLELO{number}": feed_ids.get(f"Olelo{number}.us@SD")
+                for number in (49, 53, 54, 55)}
+    local = ZoneInfo("Pacific/Honolulu")
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    first = begin.astimezone(local).date()
+    last = end.astimezone(local).date()
+    schedules = {}
+    for offset in range((last - first).days + 1):
+        day = first + timedelta(days=offset)
+        try:
+            html = fetch_bounded(f"https://proweb.myersinfosys.com/olelo/day?date={day}", MAX_XML).decode("utf-8")
+        except (OSError, ValueError):
+            continue
+        if not re.search(rf'<option value="{day}" selected="true">', html):
+            continue
+        if '<option value="Pacific/Honolulu" selected="true">' not in html:
+            continue
+        for section in html.split('<div class="channel-row channel-row__dark" channel="')[1:]:
+            viewer = channels.get(section.partition('"')[0])
+            if not viewer:
+                continue
+            for block in section.split("<div class='channel-row__block' ")[1:]:
+                clock = re.search(r'<strong>([0-9:]+[ap]m)</strong>', block)
+                duration = re.search(r"data-duration='([0-9]+)'", block)
+                title = re.search(r"class='channel-row__block--title'>\s*([^<]+)", block)
+                if not clock or not duration or not title:
+                    continue
+                try:
+                    start = datetime.combine(day, datetime.strptime(clock[1], "%I:%M%p").time(), tzinfo=local)
+                    stop = start + timedelta(seconds=int(duration[1]))
+                except ValueError:
+                    continue
+                name = unescape(title[1]).strip()[:180]
+                if name and start < end and stop > begin and start < stop <= start + timedelta(hours=12):
+                    key = int(start.timestamp()) * 1000
+                    schedules.setdefault(viewer, {})[key] = {"title": name, "start_epoch_ms": key,
+                        "stop_epoch_ms": int(stop.timestamp()) * 1000}
+    return {viewer: [rows[key] for key in sorted(rows)] for viewer, rows in schedules.items()}
+
+
 def lexmedia_schedule(feed_ids, now):
     viewer = feed_ids.get("LGTV.us@SD")
     if not viewer:
@@ -1605,6 +1647,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(floracing_schedule(feed_ids, now))
         schedules.update(it_is_written_schedule(feed_ids, now))
         schedules.update(lexmedia_schedule(feed_ids, now))
+        schedules.update(olelo_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
