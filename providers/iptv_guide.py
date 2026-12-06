@@ -444,6 +444,45 @@ def stingray_canada_schedule(feed_ids, now):
         return {}
 
 
+def detroit_schedule(feed_ids, now):
+    schedules = {}
+    start_window, stop_window = now - timedelta(hours=1), now + timedelta(hours=13)
+    for site, channel in enumerate((10, 21, 22, 68), 1):
+        viewer = feed_ids.get(f"DetroitChannel{channel}.us@SD")
+        if not viewer:
+            continue
+        url = f"https://reflect-detroit-vod.cablecast.tv/internetchannel/?site={site}"
+        try:
+            html = fetch_bounded(url, 2 * MAX_XML).decode("utf-8")
+            encoded = html.split('"scheduleItems":', 1)[1].lstrip()
+            items, _ = json.JSONDecoder().raw_decode(encoded)
+        except (OSError, ValueError, IndexError):
+            continue
+        if not isinstance(items, list):
+            continue
+        programmes = {}
+        for item in items:
+            if not isinstance(item, dict) or item.get("channelId") != site or item.get("deleted"):
+                continue
+            title = item.get("title")
+            if not isinstance(title, str) or not title.strip():
+                continue
+            try:
+                start = datetime.fromisoformat(item["runDateTime"])
+                stop = datetime.fromisoformat(item["endDateTime"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if start.tzinfo is None or stop.tzinfo is None or not (start < stop and start < stop_window and stop > start_window):
+                continue
+            key = int(start.timestamp() * 1000)
+            programmes[key] = {
+                "title": title.strip()[:180], "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp() * 1000),
+            }
+        if programmes:
+            schedules[viewer] = [programmes[key] for key in sorted(programmes)[:240]]
+    return schedules
+
+
 def epgpw_us_schedule(feed_ids, now):
     channel_ids = {"AXSTV.us@SD": "464771", "SalemNewsChannel.us@SD": "501743"}
     viewers = {xml_id: feed_ids[feed] for feed, xml_id in channel_ids.items() if feed in feed_ids}
@@ -485,6 +524,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(cna_schedule(feed_ids, now))
         schedules.update(ion_plus_schedule(feed_ids, now))
         schedules.update(phillycam_schedule(feed_ids, now))
+        schedules.update(detroit_schedule(feed_ids, now))
         schedules.update(epgpw_us_schedule(feed_ids, now))
         for station in TELVUE_GUIDES:
             schedules.update(telvue_schedule(feed_ids, now, *station))
