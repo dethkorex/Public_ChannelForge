@@ -891,6 +891,41 @@ def tvokids_schedule(feed_ids, now):
     return {viewer: programmes} if programmes else {}
 
 
+def lexmedia_schedule(feed_ids, now):
+    viewer = feed_ids.get("LGTV.us@SD")
+    if not viewer:
+        return {}
+    try:
+        request = Request("https://www.lexmedia.org/programming/schedule/", headers={"User-Agent": "Mozilla/5.0"})
+        html = fetch_bounded(request, MAX_XML).decode("utf-8")
+        table = re.search(r'<table class="chmfeed" id="channel-tbl-3">(.*?)</table>', html, re.S)
+        zone = ZoneInfo("America/New_York")
+    except (OSError, ValueError, KeyError):
+        return {}
+    if not table:
+        return {}
+    entries = {}
+    for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", table[1], re.S):
+        date = re.search(r'<td class="item_date">([^<]+)<br/>([^<]+)</td>', row)
+        title = re.search(r'<td class="item_title">([^<]+)</td>', row)
+        if not date or not title:
+            continue
+        try:
+            start = datetime.strptime(date[1] + " " + date[2], "%B %d, %Y %I:%M %p").replace(tzinfo=zone)
+        except ValueError:
+            continue
+        entries[start] = unescape(title[1]).strip()[:180]
+    starts = sorted(entries)
+    rows = [
+        {"title": entries[start], "start_epoch_ms": int(start.timestamp()) * 1000,
+         "stop_epoch_ms": int(stop.timestamp()) * 1000}
+        for start, stop in zip(starts, starts[1:])
+        if start < now + timedelta(hours=13) and stop > now - timedelta(hours=1)
+        and stop - start <= timedelta(hours=6)
+    ]
+    return {viewer: rows} if rows else {}
+
+
 def it_is_written_schedule(feed_ids, now):
     viewer = feed_ids.get("ItIsWrittenTV.us@SD")
     if not viewer:
@@ -1567,6 +1602,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(glc_schedule(feed_ids, now))
         schedules.update(floracing_schedule(feed_ids, now))
         schedules.update(it_is_written_schedule(feed_ids, now))
+        schedules.update(lexmedia_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
