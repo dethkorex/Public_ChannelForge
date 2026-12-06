@@ -885,6 +885,51 @@ def tvokids_schedule(feed_ids, now):
     return {viewer: programmes} if programmes else {}
 
 
+def akc_breeds_schedule(feed_ids, now):
+    viewer = feed_ids.get("AKCTVMeettheBreeds.us@SD")
+    if not viewer:
+        return {}
+    url = ("https://api.akctvcontrol.com/b-tv-api/get-skej-data/campaign_id/2061/"
+           "broadcast_id/139/custom-feed-title/Schedule/feed-type/epg-tabs/hours/24")
+    try:
+        guide = json.loads(fetch_bounded(url, MAX_XML))
+        zone = ZoneInfo("America/New_York")
+        generated = datetime.fromtimestamp(guide["blive-web-cache"]["last_write_time"], zone)
+        entries = guide["entry"]
+    except (OSError, ValueError, TypeError, KeyError, OverflowError):
+        return {}
+    if not isinstance(entries, list) or abs(generated - now) > timedelta(minutes=15):
+        return {}
+    end = now + timedelta(hours=13)
+    day = generated.date()
+    previous = None
+    programmes = []
+    for entry in entries:
+        try:
+            details = entry["extensions"]
+            start_time = datetime.strptime(details["readable_start_time"].upper(), "%I:%M%p").time()
+            stop_time = datetime.strptime(details["readable_end_time"].upper(), "%I:%M%p").time()
+            title = entry["title"].strip()[:180]
+        except (ValueError, TypeError, KeyError, AttributeError):
+            continue
+        if previous is None and details.get("now_next_label") == "ON NOW" and start_time > generated.time():
+            day -= timedelta(days=1)
+        if previous is not None and start_time < previous:
+            if previous.hour != 23 or start_time.hour != 0:
+                break
+            day += timedelta(days=1)
+        previous = start_time
+        start = datetime.combine(day, start_time, tzinfo=zone)
+        stop_day = day + timedelta(days=stop_time < start_time)
+        stop = datetime.combine(stop_day, stop_time, tzinfo=zone)
+        if start >= end:
+            break
+        if title and stop > now and stop > start:
+            programmes.append({"title": title, "start_epoch_ms": int(start.timestamp()) * 1000,
+                               "stop_epoch_ms": int(stop.timestamp()) * 1000})
+    return {viewer: programmes} if programmes else {}
+
+
 def world_harvest_schedule(feed_ids, now):
     viewer = feed_ids.get("WorldHarvestTV.us@SD")
     if not viewer:
@@ -1282,6 +1327,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(catholic_tv_schedule(feed_ids, now))
         schedules.update(amazing_facts_schedule(feed_ids, now))
         schedules.update(world_harvest_schedule(feed_ids, now))
+        schedules.update(akc_breeds_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
