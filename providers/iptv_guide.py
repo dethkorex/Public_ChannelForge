@@ -533,6 +533,52 @@ def cablecast_site_schedules(host, sites, feed_ids, now):
     return schedules
 
 
+def kpvm_prime_schedule(feed_ids, now):
+    viewer = feed_ids.get("KPVMLD251.us@HD")
+    if not viewer:
+        return {}
+    pacific = ZoneInfo("America/Los_Angeles")
+    eastern = ZoneInfo("America/New_York")
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    first_day, last_day = begin.astimezone(eastern).date(), end.astimezone(eastern).date()
+    entries = {}
+    for offset in range((last_day - first_day).days + 2):
+        day = first_day + timedelta(days=offset)
+        url = f"https://www.ontvtonight.com/guide/listings/channel/1992039760/kpvm-prime-tv.html?dt={day}"
+        try:
+            data = fetch_bounded(url, 2 * MAX_XML)
+            if data.startswith(b"\x1f\x8b"):
+                with GzipFile(fileobj=BytesIO(data)) as stream:
+                    data = stream.read(2 * MAX_XML + 1)
+            if len(data) > 2 * MAX_XML:
+                continue
+            html = data.decode("utf-8")
+        except (OSError, EOFError, ValueError):
+            continue
+        if not re.search(rf'<option value="{day}"\s+selected\s*>', html):
+            continue
+        for row in html.split("<tr>"):
+            airing = re.search(r'class="thin ott-channel-time">([^<]+)', row)
+            title = re.search(r'class="thin ott-channel-show__title">\s*<a[^>]*>\s*([^<]+)', row)
+            if not airing or not title:
+                continue
+            date_note = re.search(r'class="ott-channel-date-note">(\d{4}-\d\d-\d\d)<', row)
+            try:
+                local_day = datetime.fromisoformat(date_note[1]).date() if date_note else day
+                local_time = datetime.strptime(airing[1].strip(), "%I:%M %p").time()
+            except ValueError:
+                continue
+            entries[datetime.combine(local_day, local_time, tzinfo=pacific)] = unescape(title[1]).strip()[:180]
+    starts = sorted(entries)
+    programmes = [
+        {"title": entries[start], "start_epoch_ms": int(start.timestamp()) * 1000,
+         "stop_epoch_ms": int(stop.timestamp()) * 1000}
+        for start, stop in zip(starts, starts[1:])
+        if entries[start] and start < end and stop > begin and stop - start <= timedelta(hours=6)
+    ]
+    return {viewer: programmes} if programmes else {}
+
+
 def mpt_create_schedule(feed_ids, now):
     viewer = feed_ids.get("Create.us@WMPT")
     if not viewer:
@@ -786,6 +832,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
+        schedules.update(kpvm_prime_schedule(feed_ids, now))
         schedules.update(arirang_schedule(feed_ids, now))
         schedules.update(epgpw_us_schedule(feed_ids, now))
         for station in TELVUE_GUIDES:
