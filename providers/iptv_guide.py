@@ -526,6 +526,43 @@ def cablecast_site_schedules(host, sites, feed_ids, now):
     return schedules
 
 
+def tvokids_schedule(feed_ids, now):
+    viewer = feed_ids.get("TVOKids.ca@SD")
+    if not viewer:
+        return {}
+    eastern = ZoneInfo("America/Toronto")
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    first_day, last_day = begin.astimezone(eastern).date(), end.astimezone(eastern).date()
+    programmes = []
+    for offset in range((last_day - first_day).days + 1):
+        day = first_day + timedelta(days=offset)
+        try:
+            html = fetch_bounded(f"https://www.tvokids.com/preschool/schedule/{day}", 2 * MAX_XML).decode("utf-8")
+        except (OSError, ValueError):
+            continue
+        entries = {}
+        for row in re.split(r'<div class="views-row views-row-\d+', html):
+            airing = re.search(r'class="date-display-single">([^<]+)</span>', row)
+            series = re.search(r'class="sched-main-content sched-series-title">([^<]+)</div>', row)
+            if not airing or not series:
+                continue
+            try:
+                time = datetime.strptime(airing[1].strip(), "%I:%M %p").time()
+            except ValueError:
+                continue
+            title = unescape(series[1]).strip()[:180]
+            if title:
+                entries[datetime.combine(day, time, tzinfo=eastern)] = title
+        starts = sorted(entries)
+        for start, stop in zip(starts, starts[1:]):
+            if start < end and stop > begin and stop - start <= timedelta(hours=3):
+                programmes.append({
+                    "title": entries[start], "start_epoch_ms": int(start.timestamp()) * 1000,
+                    "stop_epoch_ms": int(stop.timestamp()) * 1000,
+                })
+    return {viewer: programmes} if programmes else {}
+
+
 def network_schedule(feed_ids, now):
     eastern = ZoneInfo("America/New_York")
     begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
@@ -605,6 +642,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(phillycam_schedule(feed_ids, now))
         schedules.update(cablecast_schedule(feed_ids, now))
         schedules.update(network_schedule(feed_ids, now))
+        schedules.update(tvokids_schedule(feed_ids, now))
         schedules.update(epgpw_us_schedule(feed_ids, now))
         for station in TELVUE_GUIDES:
             schedules.update(telvue_schedule(feed_ids, now, *station))
