@@ -885,6 +885,61 @@ def tvokids_schedule(feed_ids, now):
     return {viewer: programmes} if programmes else {}
 
 
+def ntv_schedule(feed_ids, now):
+    zone = ZoneInfo("America/St_Johns")
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    wanted = {begin.astimezone(zone).date(), end.astimezone(zone).date()}
+    schedules = {}
+    for feed, channel in (("NTV.ca@CJONDT", "ntv"), ("NTVPlus.ca@SD", "ntv-plus")):
+        viewer = feed_ids.get(feed)
+        if not viewer:
+            continue
+        try:
+            page = fetch_bounded("https://ntv.ca/schedules/", 2 * MAX_XML).decode("utf-8")
+        except (OSError, ValueError):
+            return schedules
+        shortcode = re.search(r'name="param_shortcode" value="([^"]+)"', page)
+        if not shortcode:
+            return schedules
+        entries = {}
+        # The plugin represents the local schedule date as midnight UTC.
+        for date in sorted(wanted | {max(wanted) + timedelta(days=1)}):
+            midnight = datetime.combine(date, datetime.min.time(), tzinfo=timezone.utc)
+            request = Request("https://ntv.ca/wp-admin/admin-ajax.php", data=urlencode({
+                "action": "extvs_get_schedule_simple",
+                "param_shortcode": unescape(shortcode[1]),
+                "date": int(midnight.timestamp()),
+                "chanel": channel,
+            }).encode())
+            try:
+                html = json.loads(fetch_bounded(request, MAX_XML)).get("html", "")
+            except (OSError, ValueError, AttributeError):
+                continue
+            if not isinstance(html, str):
+                continue
+            for row in re.split(r"<tr\b", html)[1:]:
+                time = re.search(r'class="extvs-table1-time"><span>([^<]+)</span>', row)
+                title = re.search(r'<h3>([^<]+)</h3>', row)
+                if not (time and title):
+                    continue
+                try:
+                    local = datetime.strptime(time[1].strip().upper(), "%I:%M %p").time()
+                except ValueError:
+                    continue
+                start = datetime.combine(date, local, tzinfo=zone).astimezone(timezone.utc)
+                entries[start] = unescape(title[1]).strip()[:180]
+        starts = sorted(entries)
+        programmes = [
+            {"title": entries[start], "start_epoch_ms": int(start.timestamp()) * 1000,
+             "stop_epoch_ms": int(stop.timestamp()) * 1000}
+            for start, stop in zip(starts, starts[1:])
+            if start < end and stop > begin and stop - start <= timedelta(hours=5)
+        ]
+        if programmes:
+            schedules[viewer] = programmes
+    return schedules
+
+
 def nactv_schedule(feed_ids, now):
     viewer = feed_ids.get("NACTV.ca@SD")
     if not viewer:
@@ -1077,6 +1132,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(tvokids_schedule(feed_ids, now))
         schedules.update(citynews_schedule(feed_ids, now))
         schedules.update(nactv_schedule(feed_ids, now))
+        schedules.update(ntv_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
