@@ -204,18 +204,25 @@ def xumo_schedule(feed_ids, now):
     return {viewer: [rows[start] for start in sorted(rows)] for viewer, rows in schedules.items()}
 
 
-def berks_schedule(feed_ids, now):
-    viewer = feed_ids.get("BerksCommunityTV.us@SD")
+TELVUE_GUIDES = (
+    ("BerksCommunityTV.us@SD", "https://berks.telvuera.com", 1, "BCTV"),
+    ("LeominsterTVEducational.us@SD", "https://schedules.leominster.tv:8443", 2, "LEAC"),
+    ("LeominsterTVGovernment.us@SD", "https://schedules.leominster.tv:8443", 3, "LEGO"),
+)
+
+
+def telvue_schedule(feed_ids, now, feed, origin, number, name):
+    viewer = feed_ids.get(feed)
     if not viewer:
         return {}
     try:
-        data = fetch_bounded("https://berks.telvuera.com/xml/schedule?channel=1&limit=100&hours=36", MAX_XML)
+        data = fetch_bounded(f"{origin}/xml/schedule?channel={number}&limit=100&hours=36", MAX_XML)
         if b"<!DOCTYPE" in data.upper():
             return {}
         root = ElementTree.fromstring(data)
     except (OSError, ValueError, ElementTree.ParseError):
         return {}
-    if root.tag != "schedule" or root.findtext("title") != "BCTV" or root.findtext("number") != "1":
+    if root.tag != "schedule" or root.findtext("title") != name or root.findtext("number") != str(number):
         return {}
     rows = {}
     for event in root.iterfind("event"):
@@ -253,7 +260,8 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     except (OSError, ValueError, ElementTree.ParseError):
         pass
     if include_regional:
-        schedules.update(berks_schedule(feed_ids, now))
+        for station in TELVUE_GUIDES:
+            schedules.update(telvue_schedule(feed_ids, now, *station))
         schedules.update(additional_schedules({key: viewer for key, viewer in feed_ids.items()
                                                if viewer not in schedules}, now))
         schedules.update(xumo_schedule({key: viewer for key, viewer in feed_ids.items()
