@@ -885,6 +885,56 @@ def tvokids_schedule(feed_ids, now):
     return {viewer: programmes} if programmes else {}
 
 
+def citynews_schedule(feed_ids, now):
+    markets = {
+        "toronto": ("citynews_toronto", "America/Toronto", ("Toronto",)),
+        "calgary": ("citynews_ab", "America/Edmonton", ("Calgary", "Edmonton")),
+        "vancouver": ("citynews_bc", "America/Vancouver", ("Vancouver",)),
+    }
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    schedules = {}
+    for market, (region, timezone_name, cities) in markets.items():
+        viewers = [feed_ids.get(f"CityNews{city}.ca@SD") for city in cities]
+        if not any(viewers):
+            continue
+        try:
+            html = fetch_bounded(f"https://{market}.citynews.ca/video/", 4 * MAX_XML).decode("utf-8")
+            zone = ZoneInfo(timezone_name)
+        except (OSError, ValueError, KeyError):
+            continue
+        days = re.split(
+            rf'<div class="cn-schedule-mobile-day[^"]*" data-date-region="(\d{{4}}-\d{{2}}-\d{{2}})-{region}"',
+            html,
+        )
+        programmes = {}
+        for date, page in zip(days[1::2], days[2::2]):
+            for block in re.split(r'<div class="cn-schedule-accordion-item\b', page)[1:]:
+                airing = re.search(r'class="cn-schedule-time-slot">\s*([^<]+)</span>', block)
+                title = re.search(r'<h3 class="cn-schedule-accordion-heading"[^>]*>([^<]+)</h3>', block)
+                duration = re.search(r'class="cn-schedule-duration">\s*(\d+) minutes?\s*</p>', block)
+                if not (airing and title and duration):
+                    continue
+                try:
+                    start = datetime.strptime(f"{date} {airing[1].strip()}", "%Y-%m-%d %I:%M %p")
+                    start = start.replace(tzinfo=zone).astimezone(timezone.utc)
+                except ValueError:
+                    continue
+                minutes = int(duration[1])
+                if not 0 < minutes <= 1440:
+                    continue
+                stop = start + timedelta(minutes=minutes)
+                if start < end and stop > begin:
+                    programmes[start] = {
+                        "title": unescape(title[1]).strip()[:180],
+                        "start_epoch_ms": int(start.timestamp()) * 1000,
+                        "stop_epoch_ms": int(stop.timestamp()) * 1000,
+                    }
+        if programmes:
+            for viewer in filter(None, viewers):
+                schedules[viewer] = [programmes[start] for start in sorted(programmes)]
+    return schedules
+
+
 def network_schedule(feed_ids, now):
     eastern = ZoneInfo("America/New_York")
     begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
@@ -981,6 +1031,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(cablecast_schedule(feed_ids, now))
         schedules.update(network_schedule(feed_ids, now))
         schedules.update(tvokids_schedule(feed_ids, now))
+        schedules.update(citynews_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
