@@ -229,6 +229,8 @@ def xumo_schedule(feed_ids, now):
 
 
 TELVUE_GUIDES = (
+    ("DerryTV17.us@SD", "https://playout.derrycam.org:5443", 1, "Ch16 Government"),
+    ("DerryTV23.us@SD", "https://playout.derrycam.org:5443", 2, "Ch22 Public"),
     ("BATVPublicChannel.us@SD", "https://billerica.telvuera.com", 1, "Public"),
     ("BATVEducationalChannel.us@SD", "https://billerica.telvuera.com", 2, "Education"),
     ("BATVGovernmentChannel.us@SD", "https://billerica.telvuera.com", 3, "Government"),
