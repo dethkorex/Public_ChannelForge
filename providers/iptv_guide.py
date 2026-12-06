@@ -453,6 +453,25 @@ CABLECAST_GUIDES = {
         1: "BXOmni.us@SD", 3: "BXArts.us@SD", 4: "BXCulture.us@SD",
         5: "BXInform.us@SD", 6: "BXInspire.us@SD",
     },
+    "reflect-channel18vod-springfield-il-us.cablecast.tv": {2: "Channel18GAC.us@SD"},
+    "reflect-montgomerycommunitymedia.cablecast.tv": {
+        1: "Access19.us@SD", 2: "MontgomeryChannel.us@SD",
+    },
+    "reflect-tuolumne.cablecast.tv": {1: "AccessTuolumne.us@SD"},
+    "reflect-brookline-interactive-group.cablecast.tv": {
+        1: "BIGCommunityChannel.us@SD", 2: "BIGCivicChannel.us@SD",
+    },
+    "reflect-huntingtonbeach.cablecast.tv": {1: "HBTV.us@SD"},
+    "reflect-vod-fcgov.cablecast.tv": {1: "FCTV.us@SD"},
+    "reflect-channel36-la.cablecast.tv": {1: "LA36.us@SD"},
+    "reflect-vod-cmac.cablecast.tv": {1: "CMAC1.us@SD", 2: "CMAC2.us@SD", 3: "CMAC3.us@SD"},
+    "reflect-fcpublicmedia.cablecast.tv": {1: "FCPublicMedia.us@SD"},
+    "reflect-stlucie-ps-fl.cablecast.tv": {1: "StLuciePublicSchools.us@SD"},
+    "reflect-hudsonctv.cablecast.tv": {
+        1: "HCTVPublicAccessChannel.us@SD", 2: "HCTVEducationalAccessChannel.us@SD",
+        3: "HCTVGovernmentChannel.us@SD",
+    },
+    "reflect-temecula.cablecast.tv": {1: "TemeculaTV.us@SD"},
 }
 
 
