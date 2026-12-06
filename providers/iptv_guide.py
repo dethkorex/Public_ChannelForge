@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
+from html import unescape
 from concurrent.futures import ThreadPoolExecutor
 from gzip import GzipFile
 from io import BytesIO
@@ -12,6 +13,7 @@ from threading import Lock
 from time import monotonic
 from urllib.request import urlopen
 from xml.etree import ElementTree
+from zoneinfo import ZoneInfo
 
 # The mapping names a specific feed. Other Al Jazeera channels have distinct schedules.
 SOURCE = "https://raw.githubusercontent.com/sasagr/aljazeera-epg/main/aljazeera.xml"
@@ -241,6 +243,40 @@ def telvue_schedule(feed_ids, now, feed, origin, number, name):
     return {viewer: [rows[key] for key in sorted(rows)]} if rows else {}
 
 
+def phillycam_schedule(feed_ids, now):
+    viewer = feed_ids.get("PhillyCAM.us@SD")
+    if not viewer:
+        return {}
+    local = now.astimezone(ZoneInfo("America/New_York"))
+    programmes = {}
+    for day in (local.date(), local.date() + timedelta(days=1)):
+        try:
+            html = fetch_bounded(f"https://phillycam.org/schedules?month={day}", 2 * MAX_XML).decode("utf-8")
+            heading = re.search(r'class="date-heading"[^>]*>\s*<h3>([^<]+)</h3>', html)
+            if not heading or datetime.strptime(heading[1].strip(), "%A, %B %d, %Y").date() != day:
+                continue
+        except (OSError, ValueError):
+            continue
+        for entry in re.split(r'<div class="airing-date">', html)[1:]:
+            label = re.search(r'class="tv-series">(.*?)</span>', entry, re.S)
+            if not label:
+                continue
+            title = unescape(re.sub(r"<[^>]+>", "", label[1])).strip().removesuffix(" -").strip()
+            try:
+                clock = datetime.strptime(entry.split("</div>", 1)[0].strip(), "%I:%M %p").time()
+            except ValueError:
+                continue
+            if title:
+                programmes[datetime.combine(day, clock, local.tzinfo)] = title
+    ordered = sorted(programmes)
+    rows = [{"title": programmes[start][:180], "start_epoch_ms": int(start.timestamp()) * 1000,
+             "stop_epoch_ms": int(stop.timestamp()) * 1000}
+            for start, stop in zip(ordered, ordered[1:])
+            if stop - start <= timedelta(hours=6) and stop > now - timedelta(hours=1)
+            and start < now + timedelta(hours=24)]
+    return {viewer: rows} if rows else {}
+
+
 def refresh_schedule(feed_ids, now, include_regional=False):
     schedules = {}
     try:
@@ -260,6 +296,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     except (OSError, ValueError, ElementTree.ParseError):
         pass
     if include_regional:
+        schedules.update(phillycam_schedule(feed_ids, now))
         for station in TELVUE_GUIDES:
             schedules.update(telvue_schedule(feed_ids, now, *station))
         schedules.update(additional_schedules({key: viewer for key, viewer in feed_ids.items()
