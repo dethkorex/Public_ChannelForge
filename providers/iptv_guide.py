@@ -212,6 +212,7 @@ TELVUE_GUIDES = (
     ("LeominsterTVGovernment.us@SD", "https://schedules.leominster.tv:8443", 3, "LEGO"),
     ("AccessNashua.us@SD", "https://streaming.nashuanh.gov", 1, "Public"),
     ("NashuaETV.us@SD", "https://streaming.nashuanh.gov", 2, "Education"),
+    ("GovernmentTV16.us@SD", "https://streaming.nashuanh.gov", 3, "Government"),
 )
 
 
