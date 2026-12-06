@@ -375,6 +375,39 @@ def trt_world_schedule(feed_ids, now):
     return {viewer: rows} if rows else {}
 
 
+def bbc_south_asia_schedule(feed_ids, now):
+    viewer = feed_ids.get("BBCNews.uk@SouthAsia")
+    if not viewer:
+        return {}
+    starts = {}
+    for offset in (-1, 0, 1):
+        day = now.astimezone(timezone.utc).date() + timedelta(days=offset)
+        try:
+            source = fetch_bounded(f"https://www.bbc.co.uk/schedules/p00fzl9n/{day:%Y/%m/%d}", 2 * MAX_XML).decode("utf-8")
+        except (OSError, ValueError):
+            continue
+        if "BBC News South Asia Schedule" not in source or f'{day}T06:00:00+00:00' not in source:
+            continue
+        entries = re.split(r'<h3 class="broadcast__time[^"]*"[^>]+content="([^"]+)"[^>]*>', source)
+        for timestamp, entry in zip(entries[1::2], entries[2::2]):
+            title = re.search(r'<span class="programme__title[^"]*">\s*<span>([^<]+)</span>', entry)
+            if not title:
+                continue
+            try:
+                stamp = datetime.fromisoformat(timestamp)
+            except ValueError:
+                continue
+            if stamp.utcoffset() is not None:
+                starts[stamp] = unescape(title[1]).strip()[:180]
+    ordered = sorted(starts)
+    rows = [{"title": starts[start], "start_epoch_ms": int(start.timestamp()) * 1000,
+             "stop_epoch_ms": int(stop.timestamp()) * 1000}
+            for start, stop in zip(ordered, ordered[1:])
+            if starts[start] and stop - start <= timedelta(hours=4)
+            and stop > now - timedelta(hours=1) and start < now + timedelta(hours=24)]
+    return {viewer: rows} if rows else {}
+
+
 def refresh_schedule(feed_ids, now, include_regional=False):
     schedules = {}
     try:
@@ -394,6 +427,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     except (OSError, ValueError, ElementTree.ParseError):
         pass
     if include_regional:
+        schedules.update(bbc_south_asia_schedule(feed_ids, now))
         schedules.update(trt_world_schedule(feed_ids, now))
         schedules.update(cna_schedule(feed_ids, now))
         schedules.update(ion_plus_schedule(feed_ids, now))
