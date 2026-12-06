@@ -11,7 +11,7 @@ from pathlib import Path
 import re
 from threading import Lock
 from time import monotonic
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
 
@@ -526,6 +526,52 @@ def cablecast_site_schedules(host, sites, feed_ids, now):
     return schedules
 
 
+def bek_schedule(feed_ids, now):
+    match = {
+        "BEKNews.us@SD": ("BEK Stream", {"Statewide"}),
+        "BEKSports.us@West": ("Sports", {"West", "Statewide"}),
+    }
+    if not match.keys() & feed_ids.keys():
+        return {}
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    query = {"startDate": begin.isoformat(), "endDate": end.isoformat()}
+    filters = ("subcategory", "team", "dma", "channel", "eventType", "streaming", "location",
+               "staffing", "sponsors", "archive", "tvProvider", "tvProviderChannel")
+    query.update({f"{name}Filter": {"filters": [], "_isAnd": False} for name in filters})
+    request = Request(
+        "https://api.bek.coop/api/public/events/search?searchText=&exactDates=true&size=300",
+        data=json.dumps(query).encode("utf-8"), headers={"Content-Type": "application/json"},
+    )
+    try:
+        events = json.loads(fetch_bounded(request, 2 * MAX_XML))["events"]
+    except (OSError, KeyError, TypeError, ValueError):
+        return {}
+    schedules = {}
+    for feed, (channel, markets) in match.items():
+        viewer = feed_ids.get(feed)
+        if not viewer:
+            continue
+        programmes = {}
+        for event in events:
+            if event.get("dma") not in markets or channel not in (event.get("channels") or []):
+                continue
+            try:
+                start = datetime.fromisoformat(event["startDateTime"])
+                stop = datetime.fromisoformat(event["endDateTime"])
+                title = event["title"].strip()[:180]
+            except (AttributeError, KeyError, TypeError, ValueError):
+                continue
+            if not title or not (start < stop and start < end and stop > begin):
+                continue
+            key = int(start.timestamp()) * 1000
+            programmes.setdefault(key, {
+                "title": title, "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp() * 1000),
+            })
+        if programmes:
+            schedules[viewer] = [programmes[key] for key in sorted(programmes)]
+    return schedules
+
+
 def outdoor_america_schedule(feed_ids, now):
     viewer = feed_ids.get("OutdoorAmerica.us@SD")
     if not viewer:
@@ -681,6 +727,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(network_schedule(feed_ids, now))
         schedules.update(tvokids_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
+        schedules.update(bek_schedule(feed_ids, now))
         schedules.update(epgpw_us_schedule(feed_ids, now))
         for station in TELVUE_GUIDES:
             schedules.update(telvue_schedule(feed_ids, now, *station))
