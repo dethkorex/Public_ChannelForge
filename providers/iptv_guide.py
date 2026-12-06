@@ -897,6 +897,55 @@ def tvokids_schedule(feed_ids, now):
     return {viewer: programmes} if programmes else {}
 
 
+def llbn_word_schedule(feed_ids, now):
+    viewer = feed_ids.get("LLBNHisWord.us@SD")
+    if not viewer:
+        return {}
+    fixed_pacific = timezone(timedelta(hours=-8))
+    day = (now - timedelta(hours=1)).astimezone(fixed_pacific).date()
+    end_day = (now + timedelta(hours=24)).astimezone(fixed_pacific).date()
+    query = urlencode({"page": "schedule", "channels[]": "4",
+        "date": f"{day.month}-{day.day}-{day.year}..{end_day.month}-{end_day.day}-{end_day.year}",
+        "time": "", "view": "list", "timeZone": "-8:00", "saveForm": "1"})
+    try:
+        html = fetch_bounded("https://satellite.hermens.us/?" + query, MAX_XML).decode("utf-8")
+    except (OSError, ValueError):
+        return {}
+    if '<option value="-8:00" selected="selected">' not in html:
+        return {}
+    starts = {}
+    for section in html.split('<h4>')[1:]:
+        heading, _, body = section.partition('</h4>')
+        date = re.search(r'([A-Z][a-z]+ \d{1,2}, \d{4})$', heading)
+        channel = re.search(r'<h5>.*?>([^<>]+)</a></h5>', body, re.S)
+        if not date or not channel or unescape(channel[1]).strip() != "LLBN His Word":
+            continue
+        try:
+            local_day = datetime.strptime(date[1], "%B %d, %Y").date()
+        except ValueError:
+            continue
+        listing = body.partition('<ul id="schedule_ul">')[2].partition('</ul>')[0]
+        for item in re.findall(r'<li>(.*?)</li>', listing, re.S):
+            clock = re.search(r'class="time">([^<]+)<', item)
+            if not clock:
+                continue
+            try:
+                start = datetime.combine(local_day, datetime.strptime(clock[1], "%I:%M%p").time(), tzinfo=fixed_pacific)
+            except ValueError:
+                continue
+            title = " ".join(unescape(text).strip() for text in re.findall(
+                r'<span class="(?:series|number|title)">([^<]*)</span>', item) if text.strip())[:180]
+            if title:
+                starts[start] = title
+    ordered = sorted(starts)
+    rows = [{"title": starts[start], "start_epoch_ms": int(start.timestamp()) * 1000,
+             "stop_epoch_ms": int(stop.timestamp()) * 1000}
+            for start, stop in zip(ordered, ordered[1:])
+            if start < now + timedelta(hours=24) and stop > now - timedelta(hours=1)
+            and timedelta(0) < stop - start <= timedelta(hours=4)]
+    return {viewer: rows} if rows else {}
+
+
 def zee_english_news_schedule(feed_ids, now):
     channels = {"0-9-261": ("News9Live.in@SD", "News 9"),
                 "0-9-9z5942784": ("NDTVProfit.in@SD", "NDTV Profit")}
@@ -1772,6 +1821,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(vsin_schedule(feed_ids, now))
         schedules.update(smart_lifestyle_schedule(feed_ids, now))
         schedules.update(zee_english_news_schedule(feed_ids, now))
+        schedules.update(llbn_word_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
