@@ -30,6 +30,10 @@ XUMO_GUIDE = "https://valencia-app-mds.xumo.com/v2/epg/10006"
 XUMO_CURRENT_OFFSETS = {"99951328": 200, "99951545": 350, "99991121": 400, "99991742": 400}
 MAX_ATLAS_GZIP = 8 * MAX_XML
 MAX_ATLAS_XML = 48 * MAX_XML
+PLEX_US_ALIASES = {
+    "6a1610bebdf296985fd95603-69d80ed5db43551137a2ff86": "OnPatrolLive.us@HD",
+    "6a1610bebdf296985fd95603-64f0d3ddc2bc9b9001d46ea4": "ReelzFamousInfamous.us@HD",
+}
 _lock = Lock()
 _checked = float("-inf")
 _programs = {}
@@ -131,6 +135,10 @@ def additional_schedules(feed_ids, now):
             if market not in ("all", "epg", "gb" if country == "uk" else country):
                 continue
             candidates.setdefault(path, {})[remote_id] = viewer
+
+    for guide_id, feed in PLEX_US_ALIASES.items():
+        if feed in feed_ids:
+            candidates.setdefault("Plex/us", {})[guide_id] = feed_ids[feed]
 
     def load(item):
         path, matches = item
