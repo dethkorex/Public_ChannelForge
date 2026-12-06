@@ -1,0 +1,166 @@
+"""Read published schedule data for explicitly matched external channels."""
+
+from datetime import datetime, timedelta, timezone
+from concurrent.futures import ThreadPoolExecutor
+from gzip import GzipFile
+from io import BytesIO
+import json
+from pathlib import Path
+import re
+from threading import Lock
+from time import monotonic
+from urllib.request import urlopen
+from xml.etree import ElementTree
+
+# The mapping names a specific feed. Other Al Jazeera channels have distinct schedules.
+SOURCE = "https://raw.githubusercontent.com/sasagr/aljazeera-epg/main/aljazeera.xml"
+XMLTV_ID = "aljazeera.english"
+VIEWER_ID = "iptv-f96bc5715826b1ad1a99"
+MAX_XML = 1024 * 1024
+ATLAS_SOURCE = "https://broadcastatlas.com/guide.xml.gz"
+MAPPING_BASE = "https://raw.githubusercontent.com/iptv-org/epg/master/sites/i.mjh.nz/"
+REGIONAL_GUIDE_BASE = "https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/"
+SHARED_SOURCE = "https://raw.githubusercontent.com/dethkorex/Public_ChannelForge/main/directory/program-guide.json"
+MAX_ATLAS_GZIP = 8 * MAX_XML
+MAX_ATLAS_XML = 48 * MAX_XML
+_lock = Lock()
+_checked = float("-inf")
+_programs = {}
+
+
+def matched_programs(data, now, feed_ids, plex_region=False):
+    data = data.replace(b'<!DOCTYPE tv SYSTEM "xmltv.dtd">', b'', 1)
+    if b"<!DOCTYPE" in data.upper():
+        raise ValueError("Unsupported XMLTV document")
+    root = ElementTree.fromstring(data)
+    if root.tag != "tv":
+        raise ValueError("Unexpected XMLTV document")
+    if plex_region:
+        suffixes = {}
+        for channel in root.iterfind("channel"):
+            channel_id = channel.get("id", "")
+            if re.fullmatch(r"[0-9a-f]{24}-[0-9a-f]{24}", channel_id):
+                suffixes.setdefault(channel_id.split("-", 1)[1], []).append(channel_id)
+        feed_ids = {
+            suffixes[suffix][0]: viewer
+            for channel_id, viewer in feed_ids.items()
+            if (suffix := channel_id.partition("-")[2]) in suffixes and len(suffixes[suffix]) == 1
+        } | feed_ids
+    programmes = {}
+    for node in root.iterfind("programme"):
+        viewer_id = feed_ids.get(node.get("channel"))
+        if viewer_id is None:
+            continue
+        try:
+            start = datetime.strptime(node.get("start", ""), "%Y%m%d%H%M%S %z").astimezone(timezone.utc)
+            stop = datetime.strptime(node.get("stop", ""), "%Y%m%d%H%M%S %z").astimezone(timezone.utc)
+        except ValueError:
+            continue
+        title = (node.findtext("title") or "").strip()
+        if not title or stop <= start or stop <= now - timedelta(hours=1) or start >= now + timedelta(days=1):
+            continue
+        programmes.setdefault(viewer_id, []).append({
+            "title": title[:180], "start": start.isoformat(), "stop": stop.isoformat(),
+            "start_epoch_ms": int(start.timestamp()) * 1000,
+            "stop_epoch_ms": int(stop.timestamp()) * 1000,
+        })
+    return {key: sorted(rows, key=lambda row: row["start"])[:150] for key, rows in programmes.items()}
+
+
+def xmltv_programs(data, now):
+    return matched_programs(data, now, {XMLTV_ID: VIEWER_ID}).get(VIEWER_ID, [])
+
+
+def feed_mapping(catalog):
+    return {
+        f'{station["station"]}@{station["feed"]}': station["id"]
+        for page in sorted(Path(catalog).glob("[0-9]*.json"))
+        for station in json.loads(page.read_text(encoding="utf-8"))
+        if station.get("station") and station.get("feed")
+    }
+
+
+def atlas_schedule(feed_ids, now):
+    with urlopen(ATLAS_SOURCE, timeout=12) as response:
+        compressed = response.read(MAX_ATLAS_GZIP + 1)
+    if len(compressed) > MAX_ATLAS_GZIP:
+        raise ValueError("XMLTV download too large")
+    with GzipFile(fileobj=BytesIO(compressed)) as guide:
+        data = guide.read(MAX_ATLAS_XML + 1)
+    if len(data) > MAX_ATLAS_XML:
+        raise ValueError("XMLTV document too large")
+    return matched_programs(data, now, feed_ids)
+
+
+def fetch_bounded(url, limit):
+    with urlopen(url, timeout=8) as response:
+        data = response.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("Guide response too large")
+    return data
+
+
+def additional_schedules(feed_ids, now):
+    candidates = {}
+    errors = (OSError, EOFError, ValueError, ElementTree.ParseError)
+    for provider in ("plex", "pluto", "roku", "samsung", "au", "nz", "pbs", "metv", "hgtvgo"):
+        try:
+            data = fetch_bounded(f"{MAPPING_BASE}i.mjh.nz_{provider}.channels.xml", 4 * MAX_XML)
+            if b"<!DOCTYPE" in data.upper():
+                continue
+            mapping = ElementTree.fromstring(data)
+        except errors:
+            continue
+        for item in mapping.iter("channel"):
+            variant = item.get("xmltv_id", "")
+            viewer = feed_ids.get(variant)
+            path, _, remote_id = item.get("site_id", "").partition("#")
+            if viewer is None or item.get("lang") != "en" or not remote_id:
+                continue
+            if not re.fullmatch(r"[a-zA-Z0-9_]+(?:/[a-zA-Z0-9_]+){1,3}", path):
+                continue
+            country = variant.partition("@")[0].rsplit(".", 1)[-1]
+            market = path.rsplit("/", 1)[1]
+            if market not in ("all", "epg", "gb" if country == "uk" else country):
+                continue
+            candidates.setdefault(path, {})[remote_id] = viewer
+
+    def load(item):
+        path, matches = item
+        try:
+            data = fetch_bounded(f"{REGIONAL_GUIDE_BASE}{path}.xml", MAX_ATLAS_XML)
+            return matched_programs(data, now, matches, plex_region=path.startswith("Plex/"))
+        except errors:
+            return {}
+
+    schedules = {}
+    with ThreadPoolExecutor(max_workers=3) as workers:
+        for results in workers.map(load, sorted(candidates.items())):
+            for viewer, programs in results.items():
+                schedules.setdefault(viewer, programs)
+    return schedules
+
+
+def refresh_schedule(feed_ids, now, include_regional=False):
+    schedules = {}
+    try:
+        schedules = atlas_schedule(feed_ids, now)
+    except (OSError, EOFError, ValueError, ElementTree.ParseError):
+        pass
+    try:
+        with urlopen(SOURCE, timeout=5) as response:
+            if response.geturl() != SOURCE:
+                raise ValueError("Unexpected XMLTV source")
+            data = response.read(MAX_XML + 1)
+        if len(data) > MAX_XML:
+            raise ValueError("XMLTV document too large")
+        al_jazeera = xmltv_programs(data, now)
+        if al_jazeera:
+            schedules[VIEWER_ID] = al_jazeera
+    except (OSError, ValueError, ElementTree.ParseError):
+        pass
+    if include_regional:
+        schedules.update(additional_schedules({key: viewer for key, viewer in feed_ids.items()
+                                               if viewer not in schedules}, now))
+    return schedules
+
