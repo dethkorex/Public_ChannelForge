@@ -314,6 +314,33 @@ def ion_plus_schedule(feed_ids, now):
     return {viewer: [rows[start] for start in sorted(rows)]} if rows else {}
 
 
+def cna_schedule(feed_ids, now):
+    viewer = feed_ids.get("CNAInternational.sg@SD")
+    if not viewer:
+        return {}
+    try:
+        payload = json.loads(fetch_bounded("https://www.channelnewsasia.com/static/cnai.json", 4 * MAX_XML))
+    except (OSError, ValueError):
+        return {}
+    singapore = ZoneInfo("Asia/Singapore")
+    rows = {}
+    for listing in payload.get("TVlistings", []):
+        if listing.get("channel") != "CNAI":
+            continue
+        for item in listing.get("programmes", []):
+            try:
+                start = datetime.strptime(f"{item['Sch_date']} {item['Start_time']}", "%Y%m%d %H:%M").replace(tzinfo=singapore)
+                hours, minutes = divmod(int(item["Duration"]), 100)
+            except (KeyError, TypeError, ValueError):
+                continue
+            stop = start + timedelta(hours=hours, minutes=minutes)
+            title = str(item.get("Title") or "").strip()[:180]
+            if title and minutes < 60 and stop > max(start, now - timedelta(hours=1)) and start < now + timedelta(hours=24):
+                key = int(start.timestamp()) * 1000
+                rows[key] = {"title": title, "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp()) * 1000}
+    return {viewer: [rows[key] for key in sorted(rows)]} if rows else {}
+
+
 def refresh_schedule(feed_ids, now, include_regional=False):
     schedules = {}
     try:
@@ -333,6 +360,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     except (OSError, ValueError, ElementTree.ParseError):
         pass
     if include_regional:
+        schedules.update(cna_schedule(feed_ids, now))
         schedules.update(ion_plus_schedule(feed_ids, now))
         schedules.update(phillycam_schedule(feed_ids, now))
         for station in TELVUE_GUIDES:
