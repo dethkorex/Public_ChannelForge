@@ -897,6 +897,44 @@ def tvokids_schedule(feed_ids, now):
     return {viewer: programmes} if programmes else {}
 
 
+def zee_english_news_schedule(feed_ids, now):
+    channels = {"0-9-261": ("News9Live.in@SD", "News 9"),
+                "0-9-9z5942784": ("NDTVProfit.in@SD", "NDTV Profit")}
+    ids = [key for key, (feed, _) in channels.items() if feed in feed_ids]
+    if not ids:
+        return {}
+    request = Request("https://gwapi.zee5.com/v1/epg?" + urlencode({
+        "channels": ",".join(ids), "start": 0, "end": 1, "page_size": 500}),
+        headers={"User-Agent": "Mozilla/5.0", "Referer": "https://www.zee5.com/"})
+    try:
+        data = json.loads(fetch_bounded(request, 2 * MAX_XML))
+    except (OSError, ValueError):
+        return {}
+    schedules = {}
+    for channel in data.get("items", []):
+        match = channels.get(channel.get("id"))
+        if not match or channel.get("title") != match[1] or match[0] not in feed_ids:
+            continue
+        rows = {}
+        for event in channel.get("items", []):
+            if event.get("channel", {}).get("id") != channel["id"] or "en" not in event.get("languages", []):
+                continue
+            try:
+                start = datetime.fromisoformat(event["start_time"])
+                stop = datetime.fromisoformat(event["end_time"])
+                title = event["title"].strip()[:180]
+            except (KeyError, TypeError, ValueError, AttributeError):
+                continue
+            if start.utcoffset() is None or stop.utcoffset() is None:
+                continue
+            if title and start < stop and stop > now - timedelta(hours=1) and start < now + timedelta(hours=24):
+                key = int(start.timestamp()) * 1000
+                rows[key] = {"title": title, "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp()) * 1000}
+        if rows:
+            schedules[feed_ids[match[0]]] = [rows[key] for key in sorted(rows)]
+    return schedules
+
+
 def smart_lifestyle_schedule(feed_ids, now):
     """Use a visually verified weekly PDF only while its published bytes match."""
     viewer = feed_ids.get("SmartLifeStyleTV.us@SD")
@@ -1733,6 +1771,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(olelo_schedule(feed_ids, now))
         schedules.update(vsin_schedule(feed_ids, now))
         schedules.update(smart_lifestyle_schedule(feed_ids, now))
+        schedules.update(zee_english_news_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
