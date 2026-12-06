@@ -533,6 +533,38 @@ def cablecast_site_schedules(host, sites, feed_ids, now):
     return schedules
 
 
+def shalom_world_schedule(feed_ids, now):
+    viewer = feed_ids.get("ShalomWorld.us@NorthAmerica")
+    if not viewer:
+        return {}
+    eastern = ZoneInfo("America/New_York")
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    first_day = (begin.astimezone(eastern) - timedelta(hours=6)).date()
+    last_day = (end.astimezone(eastern) - timedelta(hours=6)).date()
+    programmes = {}
+    for offset in range((last_day - first_day).days + 1):
+        day = first_day + timedelta(days=offset)
+        url = f"https://www.tvpassport.com/tv-listings/stations/shalom-world/32663/{day}"
+        try:
+            html = fetch_bounded(url, 2 * MAX_XML).decode("utf-8")
+        except (OSError, ValueError):
+            continue
+        for tag in re.findall(r'<div id="itemheader\d+"[^>]+>', html):
+            attrs = dict(re.findall(r'data-([a-zA-Z]+)="([^"]*)"', tag))
+            if attrs.get("callsign") != "Shalom":
+                continue
+            try:
+                start = datetime.fromisoformat(attrs["st"]).replace(tzinfo=eastern)
+                stop = start + timedelta(minutes=int(attrs["duration"]))
+                title = unescape(attrs["showName"]).strip()[:180]
+            except (KeyError, ValueError):
+                continue
+            if title and start < stop and start < end and stop > begin:
+                key = int(start.timestamp()) * 1000
+                programmes[key] = {"title": title, "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp()) * 1000}
+    return {viewer: [programmes[key] for key in sorted(programmes)]} if programmes else {}
+
+
 def ewtn_africa_asia_schedule(feed_ids, now):
     viewer = feed_ids.get("EWTN.us@AfricaAsia")
     if not viewer:
@@ -861,6 +893,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(mpt_create_schedule(feed_ids, now))
         schedules.update(kpvm_prime_schedule(feed_ids, now))
         schedules.update(ewtn_africa_asia_schedule(feed_ids, now))
+        schedules.update(shalom_world_schedule(feed_ids, now))
         schedules.update(arirang_schedule(feed_ids, now))
         schedules.update(epgpw_us_schedule(feed_ids, now))
         for station in TELVUE_GUIDES:
