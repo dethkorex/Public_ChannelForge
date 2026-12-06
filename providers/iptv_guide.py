@@ -891,6 +891,33 @@ def tvokids_schedule(feed_ids, now):
     return {viewer: programmes} if programmes else {}
 
 
+def it_is_written_schedule(feed_ids, now):
+    viewer = feed_ids.get("ItIsWrittenTV.us@SD")
+    if not viewer:
+        return {}
+    try:
+        html = fetch_bounded("https://itiswritten.tv/", MAX_XML).decode("utf-8")
+        encoded = html.split('"schedules":', 1)[1].lstrip()
+        events, _ = json.JSONDecoder().raw_decode(encoded)
+    except (OSError, ValueError, IndexError):
+        return {}
+    if not isinstance(events, list):
+        return {}
+    rows = []
+    for event in events:
+        try:
+            start = datetime.fromisoformat(event["start_time"])
+            duration = int(event["duration"])
+            title = (event.get("program") or event["title"]).strip()[:180]
+            stop = start + timedelta(seconds=duration)
+        except (KeyError, ValueError, TypeError, AttributeError):
+            continue
+        if title and start.tzinfo and 0 < duration <= 14400 and start < now + timedelta(hours=13) and stop > now - timedelta(hours=1):
+            rows.append({"title": title, "start_epoch_ms": int(start.timestamp()) * 1000,
+                         "stop_epoch_ms": int(stop.timestamp()) * 1000})
+    return {viewer: sorted(rows, key=lambda row: row["start_epoch_ms"])} if rows else {}
+
+
 def floracing_schedule(feed_ids, now):
     viewer = feed_ids.get("FloRacing.us@HD")
     if not viewer:
@@ -1539,6 +1566,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(mad_river_schedule(feed_ids, now))
         schedules.update(glc_schedule(feed_ids, now))
         schedules.update(floracing_schedule(feed_ids, now))
+        schedules.update(it_is_written_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
