@@ -887,6 +887,44 @@ def tvokids_schedule(feed_ids, now):
     return {viewer: programmes} if programmes else {}
 
 
+def stingray_samsung_schedule(feed_ids, now):
+    channels = {
+        "ZenLIFEbyStingray.ca@HD": "zenlife-by-stingray",
+        "MovieMusicbyStingray.ca@HD": "stingray-movie-music",
+    }
+    schedules = {}
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    for feed, slug in channels.items():
+        viewer = feed_ids.get(feed)
+        if not viewer:
+            continue
+        try:
+            request = Request(f"https://whatsonfreetv.com/channel/{slug}", headers={
+                "User-Agent": "Mozilla/5.0", "Accept": "text/html",
+            })
+            html = fetch_bounded(request, MAX_XML).decode("utf-8")
+        except (OSError, ValueError):
+            continue
+        rows = {}
+        for title, start, stop in re.findall(
+            r'data-show="([^"]+)" data-start="([^"]+)" data-end="([^"]+)" data-platform="Samsung TV Plus"',
+            html,
+        ):
+            try:
+                start = datetime.fromisoformat(start)
+                stop = datetime.fromisoformat(stop)
+            except ValueError:
+                continue
+            if not (start.tzinfo and stop.tzinfo and start < min(stop, end) and stop > begin):
+                continue
+            key = int(start.timestamp()) * 1000
+            rows[key] = {"title": unescape(title).strip()[:180], "start_epoch_ms": key,
+                         "stop_epoch_ms": int(stop.timestamp()) * 1000}
+        if rows:
+            schedules[viewer] = [rows[key] for key in sorted(rows)]
+    return schedules
+
+
 def cricket_gold_schedule(feed_ids, now):
     viewer = feed_ids.get("CricketGold.au@SD")
     if not viewer:
@@ -1342,6 +1380,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(world_harvest_schedule(feed_ids, now))
         schedules.update(akc_breeds_schedule(feed_ids, now))
         schedules.update(cricket_gold_schedule(feed_ids, now))
+        schedules.update(stingray_samsung_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
