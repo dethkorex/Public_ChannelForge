@@ -21,6 +21,8 @@ ATLAS_SOURCE = "https://broadcastatlas.com/guide.xml.gz"
 MAPPING_BASE = "https://raw.githubusercontent.com/iptv-org/epg/master/sites/i.mjh.nz/"
 REGIONAL_GUIDE_BASE = "https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/"
 SHARED_SOURCE = "https://raw.githubusercontent.com/dethkorex/Public_ChannelForge/main/directory/program-guide.json"
+XUMO_MAPPING = "https://raw.githubusercontent.com/iptv-org/epg/master/sites/xumo.tv/xumo.tv.channels.xml"
+XUMO_GUIDE = "https://valencia-app-mds.xumo.com/v2/epg/10006"
 MAX_ATLAS_GZIP = 8 * MAX_XML
 MAX_ATLAS_XML = 48 * MAX_XML
 _lock = Lock()
@@ -141,6 +143,64 @@ def additional_schedules(feed_ids, now):
     return schedules
 
 
+def xumo_schedule(feed_ids, now):
+    errors = (OSError, ValueError, ElementTree.ParseError)
+    try:
+        data = fetch_bounded(XUMO_MAPPING, 2 * MAX_XML)
+        if b"<!DOCTYPE" in data.upper():
+            return {}
+        source = ElementTree.fromstring(data)
+    except errors:
+        return {}
+    offsets = {}
+    for row in source.iter("channel"):
+        viewer = feed_ids.get(row.get("xmltv_id"))
+        offset, _, station = row.get("site_id", "").partition("#")
+        if viewer and row.get("lang") == "en" and offset.isdecimal() and station.isdecimal():
+            offsets.setdefault(int(offset), {})[station] = viewer
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    block = begin.replace(hour=begin.hour // 6 * 6, minute=0, second=0, microsecond=0)
+    items = []
+    while block < end:
+        items.extend((block, offset, mapping) for offset, mapping in offsets.items())
+        block += timedelta(hours=6)
+
+    def load(item):
+        block, offset, mapping = item
+        address = f"{XUMO_GUIDE}/{block:%Y%m%d}/{block.hour // 6}.json?f=asset.title&limit=50&offset={offset}"
+        try:
+            payload = json.loads(fetch_bounded(address, 2 * MAX_XML))
+        except errors:
+            return {}
+        results = {}
+        for channel in payload.get("channels", []):
+            viewer = mapping.get(str(channel.get("channelId")))
+            if not viewer:
+                continue
+            for slot in channel.get("schedule", []):
+                asset = payload.get("assets", {}).get(slot.get("assetId"), {})
+                title = str(asset.get("title") or "").strip()[:180]
+                try:
+                    start = datetime.fromisoformat(slot["start"]).astimezone(timezone.utc)
+                    stop = datetime.fromisoformat(slot["end"]).astimezone(timezone.utc)
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if not title or stop <= start or stop <= begin or start >= end:
+                    continue
+                key = int(start.timestamp()) * 1000
+                results.setdefault(viewer, {})[key] = {
+                    "title": title, "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp()) * 1000,
+                }
+        return results
+
+    schedules = {}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for result in pool.map(load, items):
+            for viewer, rows in result.items():
+                schedules.setdefault(viewer, {}).update(rows)
+    return {viewer: [rows[start] for start in sorted(rows)] for viewer, rows in schedules.items()}
+
+
 def refresh_schedule(feed_ids, now, include_regional=False):
     schedules = {}
     try:
@@ -162,5 +222,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     if include_regional:
         schedules.update(additional_schedules({key: viewer for key, viewer in feed_ids.items()
                                                if viewer not in schedules}, now))
+        schedules.update(xumo_schedule({key: viewer for key, viewer in feed_ids.items()
+                                        if viewer not in schedules}, now))
     return schedules
 
