@@ -210,6 +210,8 @@ TELVUE_GUIDES = (
     ("BerksCommunityTV.us@SD", "https://berks.telvuera.com", 1, "BCTV"),
     ("LeominsterTVEducational.us@SD", "https://schedules.leominster.tv:8443", 2, "LEAC"),
     ("LeominsterTVGovernment.us@SD", "https://schedules.leominster.tv:8443", 3, "LEGO"),
+    ("AccessNashua.us@SD", "https://streaming.nashuanh.gov", 1, "Public"),
+    ("NashuaETV.us@SD", "https://streaming.nashuanh.gov", 2, "Education"),
 )
 
 
