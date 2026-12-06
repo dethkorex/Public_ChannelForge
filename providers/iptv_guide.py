@@ -533,6 +533,40 @@ def cablecast_site_schedules(host, sites, feed_ids, now):
     return schedules
 
 
+def mpt_create_schedule(feed_ids, now):
+    viewer = feed_ids.get("Create.us@WMPT")
+    if not viewer:
+        return {}
+    eastern = ZoneInfo("America/New_York")
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    first_day, last_day = begin.astimezone(eastern).date(), end.astimezone(eastern).date()
+    programmes = {}
+    for offset in range((last_day - first_day).days + 1):
+        day = first_day + timedelta(days=offset)
+        try:
+            html = fetch_bounded(f"https://proweb.myersinfosys.com/mptv/day?date={day}", 2 * MAX_XML).decode("utf-8")
+        except (OSError, ValueError):
+            continue
+        if f'id="dateHidden" value="{day}"' not in html:
+            continue
+        channel = re.search(r'channel="MPT2">(.*?)(?=<div class="channel-row channel-row__|\Z)', html, re.S)
+        if not channel:
+            continue
+        for row in re.split(r"<div class='channel-row__block'\b|<div class='channel-row__block' ", channel[1]):
+            airing = re.search(r"<strong>(\d{1,2}:\d\d[ap]m)</strong>", row, re.I)
+            duration = re.search(r"data-duration='(\d+)'", row)
+            title = re.search(r"class='channel-row__block--title'>\s*([^<]+)", row)
+            if not airing or not duration or not title:
+                continue
+            start = datetime.combine(day, datetime.strptime(airing[1], "%I:%M%p").time(), tzinfo=eastern)
+            stop = start + timedelta(seconds=int(duration[1]))
+            name = unescape(title[1]).strip()[:180]
+            if name and start < stop and start < end and stop > begin:
+                key = int(start.timestamp()) * 1000
+                programmes[key] = {"title": name, "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp()) * 1000}
+    return {viewer: [programmes[key] for key in sorted(programmes)]} if programmes else {}
+
+
 def bek_schedule(feed_ids, now):
     match = {
         "BEKNews.us@SD": ("BEK Stream", {"Statewide"}),
@@ -751,6 +785,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(tvokids_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
+        schedules.update(mpt_create_schedule(feed_ids, now))
         schedules.update(arirang_schedule(feed_ids, now))
         schedules.update(epgpw_us_schedule(feed_ids, now))
         for station in TELVUE_GUIDES:
