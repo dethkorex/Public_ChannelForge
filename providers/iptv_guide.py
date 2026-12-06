@@ -27,7 +27,8 @@ SHARED_SOURCE = "https://raw.githubusercontent.com/dethkorex/Public_ChannelForge
 XUMO_MAPPING = "https://raw.githubusercontent.com/iptv-org/epg/master/sites/xumo.tv/xumo.tv.channels.xml"
 XUMO_GUIDE = "https://valencia-app-mds.xumo.com/v2/epg/10006"
 # Some channels moved in the current Xumo lineup. Channel IDs still gate every match.
-XUMO_CURRENT_OFFSETS = {"99951328": 200, "99951545": 350, "99991121": 400, "99991742": 400}
+XUMO_CURRENT_OFFSETS = {"99951318": 250, "99951328": 200, "99951545": 350, "99991121": 400, "99991742": 400}
+XUMO_FEED_ALIASES = {"99951318": "AmericanNinjaWarrior.us@SD"}
 MAX_ATLAS_GZIP = 8 * MAX_XML
 MAX_ATLAS_XML = 48 * MAX_XML
 PLEX_US_ALIASES = {
@@ -167,8 +168,8 @@ def xumo_schedule(feed_ids, now):
         return {}
     offsets = {}
     for row in source.iter("channel"):
-        viewer = feed_ids.get(row.get("xmltv_id"))
         offset, _, station = row.get("site_id", "").partition("#")
+        viewer = feed_ids.get(XUMO_FEED_ALIASES.get(station, row.get("xmltv_id")))
         if viewer and row.get("lang") == "en" and offset.isdecimal() and station.isdecimal():
             offsets.setdefault(XUMO_CURRENT_OFFSETS.get(station, int(offset)), {})[station] = viewer
     begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
