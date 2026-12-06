@@ -27,6 +27,7 @@ REGIONAL_ALIASES = {
         "CNNInternationalNorthAmerica.us": "CNNInternational.us@NorthAmerica",
         "FOXKRIVHOUSTONTX.us": "Fox.us@KRIV",
         "NBCWNYTAlbanyNY.us": "NBC.us@WNYT",
+        "PBSKidsWestStream.us": "PBSKidsPacific.us@SD",
     },
     "ca": {
         "CAGamePlus.ca": "GamePlus.ca@SD",
