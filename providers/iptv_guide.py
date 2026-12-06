@@ -885,6 +885,45 @@ def tvokids_schedule(feed_ids, now):
     return {viewer: programmes} if programmes else {}
 
 
+def catholic_tv_schedule(feed_ids, now):
+    viewer = feed_ids.get("CatholicTV.us@SD")
+    if not viewer:
+        return {}
+    try:
+        html = fetch_bounded("https://www.catholictv.org/schedule", 5 * MAX_XML).decode("utf-8")
+        zone = ZoneInfo("America/New_York")
+    except (OSError, ValueError, KeyError):
+        return {}
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    cells = re.findall(r'<h5 fs-list-field="(?:title|show)"[^>]*>([^<]+)</h5>', html)
+    entries = {}
+    day = local_time = None
+    for cell in cells:
+        value = unescape(cell).strip()
+        date = re.fullmatch(r"([A-Za-z]+ \d{1,2})(?:st|nd|rd|th)(, \d{4})", value)
+        airing = re.fullmatch(r"\d{1,2}:\d{2} [ap]m", value, re.I)
+        try:
+            if date:
+                day = datetime.strptime(date[1] + date[2], "%B %d, %Y").date()
+                local_time = None
+            elif airing:
+                local_time = datetime.strptime(value.upper(), "%I:%M %p").time()
+            elif day and local_time and value:
+                start = datetime.combine(day, local_time, tzinfo=zone).astimezone(timezone.utc)
+                entries[start] = value[:180]
+                local_time = None
+        except ValueError:
+            day = local_time = None
+    starts = sorted(entries)
+    rows = [
+        {"title": entries[start], "start_epoch_ms": int(start.timestamp()) * 1000,
+         "stop_epoch_ms": int(stop.timestamp()) * 1000}
+        for start, stop in zip(starts, starts[1:])
+        if stop > begin and start < end and stop - start <= timedelta(hours=4)
+    ]
+    return {viewer: rows} if rows else {}
+
+
 def atxn_schedule(feed_ids, now, calendar=None):
     viewers = {number: feed_ids.get(f"ATXN{number}.us@SD") for number in ("1", "2")}
     if not any(viewers.values()):
@@ -1191,6 +1230,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(nactv_schedule(feed_ids, now))
         schedules.update(ntv_schedule(feed_ids, now))
         schedules.update(atxn_schedule(feed_ids, now))
+        schedules.update(catholic_tv_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
@@ -1209,3 +1249,4 @@ def refresh_schedule(feed_ids, now, include_regional=False):
                                         if viewer not in schedules}, now))
     return schedules
 
+
