@@ -890,6 +890,47 @@ def tvokids_schedule(feed_ids, now):
     return {viewer: programmes} if programmes else {}
 
 
+def glc_schedule(feed_ids, now):
+    viewer = feed_ids.get("GodsLearningChannel.us@KPCBDT")
+    if not viewer:
+        return {}
+    try:
+        request = Request("https://www.glc.us.com/schedule/", headers={"User-Agent": "Mozilla/5.0"})
+        html = fetch_bounded(request, 2 * MAX_XML).decode("utf-8")
+        zone = ZoneInfo("America/Chicago")
+    except (OSError, ValueError, KeyError):
+        return {}
+    parts = re.split(
+        r'<span class="accordion-item__title">\s*(Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)\s*</span>',
+        html,
+    )
+    weekly = dict(zip(parts[1::2], parts[2::2]))
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    rows = []
+    for offset in range(-1, 2):
+        day = now.astimezone(zone).date() + timedelta(days=offset)
+        for times, title in re.findall(r"<strong>([^<]+)</strong>(.*?)</p>", weekly.get(day.strftime("%A"), ""), re.S):
+            try:
+                first, last = times.split(" - ")
+                start = datetime.combine(day, datetime.strptime(first.strip(), "%I:%M %p").time(), tzinfo=zone)
+                stop = datetime.combine(day, datetime.strptime(last.strip(), "%I:%M %p").time(), tzinfo=zone)
+            except ValueError:
+                continue
+            if stop <= start:
+                stop += timedelta(days=1)
+            title = unescape(re.sub(r"<[^>]*>", "", title)).strip()[:180]
+            if title and start < end and stop > begin and stop - start <= timedelta(hours=4):
+                rows.append({"title": title, "start_epoch_ms": int(start.timestamp()) * 1000,
+                             "stop_epoch_ms": int(stop.timestamp()) * 1000})
+    rows.sort(key=lambda row: row["start_epoch_ms"])
+    # Publish only slots with no contradictory overlapping entry in the official timetable.
+    clean = [row for row in rows if not any(
+        other is not row and other["start_epoch_ms"] < row["stop_epoch_ms"]
+        and other["stop_epoch_ms"] > row["start_epoch_ms"] for other in rows
+    )]
+    return {viewer: clean} if clean else {}
+
+
 def mad_river_schedule(feed_ids, now):
     eastern = ZoneInfo("America/New_York")
     begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
@@ -1468,6 +1509,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(stingray_samsung_schedule(feed_ids, now))
         schedules.update(elevation_stirr_schedule(feed_ids, now))
         schedules.update(mad_river_schedule(feed_ids, now))
+        schedules.update(glc_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
