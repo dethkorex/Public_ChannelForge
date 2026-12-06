@@ -36,6 +36,7 @@ REGIONAL_ALIASES = {
         "NBCWNYTAlbanyNY.us": "NBC.us@WNYT",
         "PBSKidsLocalKHETDT3HonoluluHI.us": "PBSKidsHawaii.us@SD",
         "PBSKidsWestStream.us": "PBSKidsPacific.us@SD",
+        "WNABDT.us": "Roar.us@WTVF",
     },
     "ca": {
         "CAGamePlus.ca": "GamePlus.ca@SD",
