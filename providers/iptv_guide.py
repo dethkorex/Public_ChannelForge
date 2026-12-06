@@ -341,6 +341,40 @@ def cna_schedule(feed_ids, now):
     return {viewer: [rows[key] for key in sorted(rows)]} if rows else {}
 
 
+def trt_world_schedule(feed_ids, now):
+    viewer = feed_ids.get("TRTWorld.tr@SD")
+    if not viewer:
+        return {}
+    try:
+        page = fetch_bounded("https://www.trt.net.tr/yayin-akisi?gun=0&kanal=trt-1", 8 * MAX_XML).decode("utf-8")
+        heading = page.index("TRT WORLD Yay")
+        section = page[heading:page.index("<h2", heading + 10)]
+    except (OSError, ValueError):
+        return {}
+    entries = re.findall(r'class="livestream-time">\s*([^<]+)</span>\s*<span class="livestream-title">([^<]+)', section)
+    if len(entries) < 10 or entries[0][0].strip() != "03.00":
+        return {}
+    # TRT displays the UTC broadcast day on a UTC+3 clock, starting at 03:00.
+    day = now.astimezone(timezone.utc).date()
+    if f"{day}T00:00:00.000Z" not in page:
+        return {}
+    local_zone = ZoneInfo("Europe/Istanbul")
+    points = []
+    try:
+        for clock, title in entries:
+            at = datetime.strptime(clock.strip(), "%H.%M").time()
+            date = day + timedelta(days=at.hour < 3)
+            stamp = datetime.combine(date, at, local_zone)
+            points.append((stamp, unescape(title).strip()[:180]))
+    except ValueError:
+        return {}
+    rows = [{"title": title, "start_epoch_ms": int(start.timestamp()) * 1000,
+             "stop_epoch_ms": int(stop.timestamp()) * 1000}
+            for (start, title), (stop, _) in zip(points, points[1:])
+            if title and start < stop and stop > now - timedelta(hours=1)]
+    return {viewer: rows} if rows else {}
+
+
 def refresh_schedule(feed_ids, now, include_regional=False):
     schedules = {}
     try:
@@ -360,6 +394,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     except (OSError, ValueError, ElementTree.ParseError):
         pass
     if include_regional:
+        schedules.update(trt_world_schedule(feed_ids, now))
         schedules.update(cna_schedule(feed_ids, now))
         schedules.update(ion_plus_schedule(feed_ids, now))
         schedules.update(phillycam_schedule(feed_ids, now))
