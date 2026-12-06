@@ -890,6 +890,54 @@ def tvokids_schedule(feed_ids, now):
     return {viewer: programmes} if programmes else {}
 
 
+def mad_river_schedule(feed_ids, now):
+    eastern = ZoneInfo("America/New_York")
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    today = now.astimezone(eastern).date()
+    days = {
+        (day.strftime("%A, %b") + f" {day.day}"): day
+        for offset in range(-1, 3) if (day := today + timedelta(days=offset))
+    }
+    schedules = {}
+    for number in (44, 45):
+        viewer = feed_ids.get(f"MRVTVChannel{number}.us@SD")
+        if not viewer:
+            continue
+        try:
+            request = Request(f"https://mrvtv.com/tv-schedules/channel-{number}/",
+                              headers={"User-Agent": "Mozilla/5.0", "Accept": "text/html"})
+            html = fetch_bounded(request, 2 * MAX_XML).decode("utf-8")
+        except (OSError, ValueError):
+            continue
+        entries = {}
+        for tab, label in re.findall(r'data-tab="(tab-\d+)">([^<]+)</div>', html):
+            day = days.get(label.strip())
+            if not day:
+                continue
+            table = re.search(rf'<div id="{tab}" class="tab-content[^"]*">(.*?)</table>', html, re.S)
+            if not table:
+                continue
+            for airing, title in re.findall(
+                r'<td class="time">([^<]+)</td>\s*<td class="video-title">([^<]+)</td>', table[1],
+            ):
+                try:
+                    time = datetime.strptime(airing.strip(), "%I:%M %p").time()
+                except ValueError:
+                    continue
+                start = datetime.combine(day, time, tzinfo=eastern).astimezone(timezone.utc)
+                entries[start] = unescape(title).strip()[:180]
+        starts = sorted(entries)
+        rows = [
+            {"title": entries[start], "start_epoch_ms": int(start.timestamp()) * 1000,
+             "stop_epoch_ms": int(stop.timestamp()) * 1000}
+            for start, stop in zip(starts, starts[1:])
+            if entries[start] and start < end and stop > begin and stop - start <= timedelta(hours=5)
+        ]
+        if rows:
+            schedules[viewer] = rows
+    return schedules
+
+
 def elevation_stirr_schedule(feed_ids, now):
     viewer = feed_ids.get("ElevationChurchNetwork.us@HD")
     if not viewer:
@@ -1419,6 +1467,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(cricket_gold_schedule(feed_ids, now))
         schedules.update(stingray_samsung_schedule(feed_ids, now))
         schedules.update(elevation_stirr_schedule(feed_ids, now))
+        schedules.update(mad_river_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
