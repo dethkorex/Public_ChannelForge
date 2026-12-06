@@ -222,6 +222,13 @@ def xumo_schedule(feed_ids, now):
 
 
 TELVUE_GUIDES = (
+    ("BATVPublicChannel.us@SD", "https://billerica.telvuera.com", 1, "Public"),
+    ("BATVEducationalChannel.us@SD", "https://billerica.telvuera.com", 2, "Education"),
+    ("BATVGovernmentChannel.us@SD", "https://billerica.telvuera.com", 3, "Government"),
+    ("BestofBATVChannel.us@SD", "https://billerica.telvuera.com", 5, "HD Channel"),
+    ("NatickPublicAccessChannel.us@SD", "http://71.162.115.60:81", 1, "Access Channel"),
+    ("NatickEducationChannel.us@SD", "http://71.162.115.60:81", 2, "Education Channel"),
+    ("NatickGovernmentChannel.us@SD", "http://71.162.115.60:81", 3, "Government Channel"),
     ("BerksCommunityTV.us@SD", "https://berks.telvuera.com", 1, "BCTV"),
     ("LeominsterTVEducational.us@SD", "https://schedules.leominster.tv:8443", 2, "LEAC"),
     ("LeominsterTVGovernment.us@SD", "https://schedules.leominster.tv:8443", 3, "LEGO"),
