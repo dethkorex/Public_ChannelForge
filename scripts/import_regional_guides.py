@@ -32,6 +32,7 @@ REGIONAL_ALIASES = {
         "CNNInternationalNorthAmerica.us": "CNNInternational.us@NorthAmerica",
         "FOXKRIVHOUSTONTX.us": "Fox.us@KRIV",
         "KSCNDT.us": "ScientologyNetwork.us@KSCNTV",
+        "KTOODT.us": "KTOO360TV.us@KTOOTV",
         "KPVMLD.us": "StoryTelevision.us@KPVMLD",
         "NBCWNYTAlbanyNY.us": "NBC.us@WNYT",
         "PBSKidsLocalKHETDT3HonoluluHI.us": "PBSKidsHawaii.us@SD",

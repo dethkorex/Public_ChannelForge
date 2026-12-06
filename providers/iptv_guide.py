@@ -1590,7 +1590,8 @@ def arirang_schedule(feed_ids, now):
 
 
 def epgpw_us_schedule(feed_ids, now):
-    channel_ids = {"AXSTV.us@SD": "464771", "SalemNewsChannel.us@SD": "501743"}
+    channel_ids = {"AXSTV.us@SD": "464771", "SalemNewsChannel.us@SD": "501743",
+                   "KTOO360TV.us@KTOOTV": "469821"}
     from scripts.import_regional_guides import parse_schedule
 
     schedules = {}
