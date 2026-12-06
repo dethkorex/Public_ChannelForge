@@ -112,8 +112,8 @@ def atlas_schedule(feed_ids, now):
     return matched_programs(data, now, feed_ids)
 
 
-def fetch_bounded(url, limit):
-    with urlopen(url, timeout=8) as response:
+def fetch_bounded(url, limit, timeout=8):
+    with urlopen(url, timeout=timeout) as response:
         data = response.read(limit + 1)
     if len(data) > limit:
         raise ValueError("Guide response too large")
@@ -885,6 +885,63 @@ def tvokids_schedule(feed_ids, now):
     return {viewer: programmes} if programmes else {}
 
 
+def atxn_schedule(feed_ids, now, calendar=None):
+    viewers = {number: feed_ids.get(f"ATXN{number}.us@SD") for number in ("1", "2")}
+    if not any(viewers.values()):
+        return {}
+    if calendar is None:
+        try:
+            calendar = fetch_bounded(
+                "https://calendar.google.com/calendar/ical/cityofaustintv%40gmail.com/public/basic.ics",
+                16 * MAX_XML, timeout=30,
+            ).decode("utf-8")
+        except (OSError, ValueError):
+            return {}
+    central = ZoneInfo("America/Chicago")
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    schedules = {}
+    calendar = re.sub(r"\r?\n[ \t]", "", calendar)
+    for event in re.findall(r"BEGIN:VEVENT\r?\n(.*?)\r?\nEND:VEVENT", calendar, re.S):
+        if not re.search(r"^STATUS:CONFIRMED\r?$", event, re.M):
+            continue
+        dates = dict((field, (kind, stamp)) for field, kind, stamp in re.findall(
+            r"^(DTSTART|DTEND)(;TZID=America/Chicago)?:([0-9]{8}T[0-9]{6}Z?)\r?$", event, re.M,
+        ))
+        if len(dates) != 2:
+            continue
+        try:
+            times = []
+            for field in ("DTSTART", "DTEND"):
+                kind, stamp = dates[field]
+                zone = timezone.utc if stamp.endswith("Z") else central if kind else None
+                if zone is None:
+                    break
+                times.append(datetime.strptime(stamp.rstrip("Z"), "%Y%m%dT%H%M%S").replace(tzinfo=zone))
+            if len(times) != 2:
+                continue
+            start, stop = times
+        except ValueError:
+            continue
+        if not (start < min(stop, end) and stop > begin):
+            continue
+        title = re.search(r"^SUMMARY:(.+)", event, re.M)
+        if not title:
+            continue
+        label = re.search(r"\s*[-/]\s*ATXN\s*([123](?:\s*&\s*[123])*)\b", title[1], re.I)
+        if not label:
+            continue
+        name = title[1][:label.start()].strip().replace(r"\,", ",")[:180]
+        if not name:
+            continue
+        row = {"title": name, "start_epoch_ms": int(start.timestamp()) * 1000,
+               "stop_epoch_ms": int(stop.timestamp()) * 1000}
+        for number in re.findall(r"\d", label[1]):
+            viewer = viewers.get(number)
+            if viewer:
+                schedules.setdefault(viewer, {})[row["start_epoch_ms"]] = row
+    return {viewer: [rows[key] for key in sorted(rows)] for viewer, rows in schedules.items()}
+
+
 def ntv_schedule(feed_ids, now):
     zone = ZoneInfo("America/St_Johns")
     begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
@@ -1133,6 +1190,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(citynews_schedule(feed_ids, now))
         schedules.update(nactv_schedule(feed_ids, now))
         schedules.update(ntv_schedule(feed_ids, now))
+        schedules.update(atxn_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
