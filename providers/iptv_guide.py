@@ -885,6 +885,50 @@ def tvokids_schedule(feed_ids, now):
     return {viewer: programmes} if programmes else {}
 
 
+def nactv_schedule(feed_ids, now):
+    viewer = feed_ids.get("NACTV.ca@SD")
+    if not viewer:
+        return {}
+    try:
+        html = fetch_bounded("https://nactv.tv/tvlisting/", 2 * MAX_XML).decode("utf-8")
+        zone = ZoneInfo("America/Winnipeg")
+    except (OSError, ValueError, KeyError):
+        return {}
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    local_day = now.astimezone(zone).date()
+    # The station omits the year. Match only nearby calendar dates and verify the weekday.
+    dates = {}
+    for offset in range(-2, 4):
+        date = local_day + timedelta(days=offset)
+        dates[(date.strftime("%a").lower(), date.strftime("%b").lower(), date.day)] = date
+    day = None
+    entries = {}
+    for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", html, re.S | re.I):
+        cells = [
+            " ".join(unescape(re.sub(r"<[^>]+>", "", cell)).split())
+            for cell in re.findall(r"<td\b[^>]*>(.*?)</td>", row, re.S | re.I)
+        ]
+        if len(cells) == 1:
+            heading = re.fullmatch(r"([A-Za-z]{3})[A-Za-z]*\.?\s+([A-Za-z]{3})\.?\s+(\d{1,2})", cells[0])
+            if heading:
+                day = dates.get((heading[1].lower(), heading[2].lower(), int(heading[3])))
+        elif day and len(cells) == 2 and cells[1]:
+            try:
+                time = datetime.strptime(cells[0], "%I:%M %p").time()
+            except ValueError:
+                continue
+            start = datetime.combine(day, time, tzinfo=zone).astimezone(timezone.utc)
+            entries[start] = cells[1][:180]
+    starts = sorted(entries)
+    programmes = [
+        {"title": entries[start], "start_epoch_ms": int(start.timestamp()) * 1000,
+         "stop_epoch_ms": int(stop.timestamp()) * 1000}
+        for start, stop in zip(starts, starts[1:])
+        if start < end and stop > begin and stop - start <= timedelta(hours=14)
+    ]
+    return {viewer: programmes} if programmes else {}
+
+
 def citynews_schedule(feed_ids, now):
     markets = {
         "toronto": ("citynews_toronto", "America/Toronto", ("Toronto",)),
@@ -1032,6 +1076,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(network_schedule(feed_ids, now))
         schedules.update(tvokids_schedule(feed_ids, now))
         schedules.update(citynews_schedule(feed_ids, now))
+        schedules.update(nactv_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
