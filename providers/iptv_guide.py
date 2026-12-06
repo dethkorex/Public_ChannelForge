@@ -896,6 +896,56 @@ def tvokids_schedule(feed_ids, now):
     return {viewer: programmes} if programmes else {}
 
 
+def vsin_schedule(feed_ids, now):
+    viewer = feed_ids.get("VSiN.us@SD")
+    if not viewer:
+        return {}
+    request = Request("https://vsin.com/shows/show-schedule/", headers={"User-Agent": "Mozilla/5.0"})
+    try:
+        html = fetch_bounded(request, MAX_XML).decode("utf-8")
+    except (OSError, ValueError):
+        return {}
+    if "All times Eastern (ET)" not in html:
+        return {}
+    eastern = ZoneInfo("America/New_York")
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=24)
+    first = begin.astimezone(eastern).date() - timedelta(days=1)
+    entries = []
+    for offset in range(4):
+        day = first + timedelta(days=offset)
+        weekday = day.weekday()
+        section = "saturday" if weekday == 5 else "sunday" if weekday == 6 else "weekdays"
+        part = html.partition(f'<section id="{section}"')[2].partition('</section>')[0]
+        for article in re.findall(r'<article class="tl-row">(.*?)</article>', part, re.S):
+            text = " ".join(unescape(re.sub(r"<[^>]+>", " ", article)).split())
+            if "SiriusXM" in text:
+                continue
+            if ("Fridays" in text and weekday != 4 or "Thursdays" in text and "until" not in text and weekday != 3
+                    or "Wednesdays" in text and weekday != 2 or "Mon – Wed" in text and weekday > 2
+                    or "Mon – Thu" in text and weekday > 3):
+                continue
+            clock = re.search(r'class="tl-time">(\d+:\d+ [AP]M) – (\d+:\d+ [AP]M)<', article)
+            title = re.search(r'<h3>(.*?)</h3>', article, re.S)
+            if not clock or not title:
+                continue
+            try:
+                start = datetime.combine(day, datetime.strptime(clock[1], "%I:%M %p").time(), tzinfo=eastern)
+                finish = "8:00 PM" if weekday == 3 and "Thursdays: until 8:00 PM" in text else clock[2]
+                stop = datetime.combine(day, datetime.strptime(finish, "%I:%M %p").time(), tzinfo=eastern)
+            except ValueError:
+                continue
+            if stop <= start:
+                stop += timedelta(days=1)
+            if start < end and stop > begin and stop - start <= timedelta(hours=6):
+                entries.append({"title": unescape(re.sub(r"<[^>]+>", "", title[1])).strip()[:180],
+                                "start_epoch_ms": int(start.timestamp()) * 1000,
+                                "stop_epoch_ms": int(stop.timestamp()) * 1000})
+    rows = [row for row in entries if not any(other is not row and
+            other["start_epoch_ms"] < row["stop_epoch_ms"] and
+            row["start_epoch_ms"] < other["stop_epoch_ms"] for other in entries)]
+    return {viewer: sorted(rows, key=lambda row: row["start_epoch_ms"])} if rows else {}
+
+
 def olelo_schedule(feed_ids, now):
     """Read the dated four-channel grid embedded by Olelo's official site."""
     channels = {f"OLELO{number}": feed_ids.get(f"Olelo{number}.us@SD")
@@ -1652,6 +1702,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(it_is_written_schedule(feed_ids, now))
         schedules.update(lexmedia_schedule(feed_ids, now))
         schedules.update(olelo_schedule(feed_ids, now))
+        schedules.update(vsin_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
