@@ -1,6 +1,7 @@
 """Read published schedule data for explicitly matched external channels."""
 
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from concurrent.futures import ThreadPoolExecutor
 from gzip import GzipFile
 from io import BytesIO
@@ -203,6 +204,36 @@ def xumo_schedule(feed_ids, now):
     return {viewer: [rows[start] for start in sorted(rows)] for viewer, rows in schedules.items()}
 
 
+def berks_schedule(feed_ids, now):
+    viewer = feed_ids.get("BerksCommunityTV.us@SD")
+    if not viewer:
+        return {}
+    try:
+        data = fetch_bounded("https://berks.telvuera.com/xml/schedule?channel=1&limit=100&hours=36", MAX_XML)
+        if b"<!DOCTYPE" in data.upper():
+            return {}
+        root = ElementTree.fromstring(data)
+    except (OSError, ValueError, ElementTree.ParseError):
+        return {}
+    if root.tag != "schedule" or root.findtext("title") != "BCTV" or root.findtext("number") != "1":
+        return {}
+    rows = {}
+    for event in root.iterfind("event"):
+        try:
+            start = parsedate_to_datetime(event.findtext("start_datetime", ""))
+            stop = parsedate_to_datetime(event.findtext("end_datetime", ""))
+        except (TypeError, ValueError):
+            continue
+        title = event.findtext("program", "").strip()[:180]
+        if not title or start.utcoffset() is None or stop.utcoffset() is None:
+            continue
+        if stop <= start or stop <= now - timedelta(hours=1) or start >= now + timedelta(hours=24):
+            continue
+        key = int(start.timestamp()) * 1000
+        rows[key] = {"title": title, "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp()) * 1000}
+    return {viewer: [rows[key] for key in sorted(rows)]} if rows else {}
+
+
 def refresh_schedule(feed_ids, now, include_regional=False):
     schedules = {}
     try:
@@ -222,6 +253,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     except (OSError, ValueError, ElementTree.ParseError):
         pass
     if include_regional:
+        schedules.update(berks_schedule(feed_ids, now))
         schedules.update(additional_schedules({key: viewer for key, viewer in feed_ids.items()
                                                if viewer not in schedules}, now))
         schedules.update(xumo_schedule({key: viewer for key, viewer in feed_ids.items()
