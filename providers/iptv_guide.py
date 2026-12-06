@@ -526,6 +526,41 @@ def cablecast_site_schedules(host, sites, feed_ids, now):
     return schedules
 
 
+def network_schedule(feed_ids, now):
+    eastern = ZoneInfo("America/New_York")
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    schedules = {}
+    sources = (
+        ("INSP.us@SD", "https://www.insp.com/insp-schedule/data/local_schedule.json"),
+        ("SonyMovies.us@SD", "https://asv-gsn-proxy.vercel.app/api/sonymovies/get_show_schedule.json"),
+    )
+    for feed, url in sources:
+        viewer = feed_ids.get(feed)
+        if not viewer:
+            continue
+        try:
+            payload = json.loads(fetch_bounded(url, 4 * MAX_XML))
+            if feed == "INSP.us@SD":
+                days = payload["ET"]
+                dates = ((now.astimezone(eastern).date() + timedelta(days=day)).isoformat() for day in (-1, 0, 1, 2))
+                data = [(row["EasternTime"], row["program"]) for date in dates for row in days.get(date, [])]
+            else:
+                data = [(row["STARTDATETIME"], row["EPISODESERIESTITLE"]) for row in payload]
+            entries = sorted({datetime.fromisoformat(start).replace(tzinfo=eastern): title for start, title in data}.items())
+        except (OSError, KeyError, TypeError, ValueError):
+            continue
+        programmes = [
+            {"title": title.strip()[:180], "start_epoch_ms": int(start.timestamp()) * 1000,
+             "stop_epoch_ms": int(stop.timestamp()) * 1000}
+            for (start, title), (stop, _) in zip(entries, entries[1:])
+            if start < end and stop > begin and isinstance(title, str) and title.strip()
+            and 0 < (stop.timestamp() - start.timestamp()) <= 6 * 3600
+        ]
+        if programmes:
+            schedules[viewer] = programmes
+    return schedules
+
+
 def epgpw_us_schedule(feed_ids, now):
     channel_ids = {"AXSTV.us@SD": "464771", "SalemNewsChannel.us@SD": "501743"}
     from scripts.import_regional_guides import parse_schedule
@@ -569,6 +604,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(ion_plus_schedule(feed_ids, now))
         schedules.update(phillycam_schedule(feed_ids, now))
         schedules.update(cablecast_schedule(feed_ids, now))
+        schedules.update(network_schedule(feed_ids, now))
         schedules.update(epgpw_us_schedule(feed_ids, now))
         for station in TELVUE_GUIDES:
             schedules.update(telvue_schedule(feed_ids, now, *station))
