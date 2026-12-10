@@ -1834,6 +1834,49 @@ def epgpw_us_schedule(feed_ids, now):
     return schedules
 
 
+def toon_time_schedule(feed_ids, now):
+    viewer = feed_ids.get("ToonTime.us@SD")
+    if not viewer:
+        return {}
+    try:
+        url = "https://www.vidiyo.com/guide?language=&view=now&watching=toon-time"
+        page = fetch_bounded(Request(url, headers={"User-Agent": "Mozilla/5.0"}), 2 * MAX_XML).decode("utf-8")
+        parts = []
+        for raw in re.findall(r'self\.__next_f\.push\((\[.*?\])\)</script>', page, re.S):
+            try:
+                item = json.loads(raw)
+                if len(item) > 1 and item[0] == 1 and isinstance(item[1], str):
+                    parts.append(item[1])
+            except (ValueError, TypeError):
+                continue
+        flight = ''.join(parts)
+        marker = re.search(r'"initialWatchingStream":', flight)
+        if not marker:
+            return {}
+        payload = json.JSONDecoder().raw_decode(flight[marker.end():])[0]
+        if (payload["channel"]["slug"] != "toon-time" or payload["channel"]["name"] != "Toon Time"
+                or payload["hlsUrl"] != "https://playout.vidiyo.com/api/v1/streams/m9a4ueygv2dtetpxmjicauwey8mn3e0c/master.m3u8"):
+            return {}
+        events = [payload.get("now")] + payload.get("upcoming", [])
+    except (OSError, ValueError, TypeError, KeyError):
+        return {}
+    rows = {}
+    for event in events:
+        try:
+            block, item = event["block"], event["item"]
+            if block["kind"] != "content" or block["channelId"] != payload["channel"]["id"] or not item:
+                continue
+            title = item["title"].strip()[:180]
+            start = datetime.fromisoformat(block["startsAt"].replace('Z', '+00:00'))
+            stop = datetime.fromisoformat(block["endsAt"].replace('Z', '+00:00'))
+            if title and start.tzinfo and stop.tzinfo and start < stop and stop > now and start < now + timedelta(hours=24):
+                key = int(start.timestamp() * 1000)
+                rows[key] = {"title": title, "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp() * 1000)}
+        except (ValueError, TypeError, KeyError, AttributeError):
+            continue
+    return {viewer: [rows[key] for key in sorted(rows)]} if rows else {}
+
+
 def rally_tv_schedule(feed_ids, now):
     viewer = feed_ids.get("RallyTV.us@SD")
     if not viewer:
@@ -2105,6 +2148,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     except (OSError, ValueError, ElementTree.ParseError):
         pass
     if include_regional:
+        schedules.update(toon_time_schedule(feed_ids, now))
         for station in (
             ("Movies.us@KPVMLD", "1992041053", "kpvm-movies", "KPVM Movies!", "America/Los_Angeles"),
             ("OANPlus.us@KPVMLD", "11708189620", "kpvm-one-america-plus", "KPVM One America Plus", "America/Los_Angeles"),
