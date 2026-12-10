@@ -1820,13 +1820,18 @@ def epgpw_us_schedule(feed_ids, now):
 
 def cp24_schedule(feed_ids, now):
     """Read dated CP24 listings with explicit durations and source timezone."""
-    viewer = feed_ids.get("CP24.ca@SD")
+    return passport_schedule(feed_ids, now, "CP24.ca@SD", "cp24-cablepulse-24/321", "CP24", "America/Toronto")
+
+
+def passport_schedule(feed_ids, now, feed, station, callsign, local_zone):
+    """Only explicitly matched stations may use these dated listings."""
+    viewer = feed_ids.get(feed)
     if not viewer:
         return {}
     rows = {}
     for offset in (0, 1):
-        day = now.astimezone(ZoneInfo("America/Toronto")).date() + timedelta(days=offset)
-        url = f"https://www.tvpassport.com/tv-listings/stations/cp24-cablepulse-24/321/{day}"
+        day = now.astimezone(ZoneInfo(local_zone)).date() + timedelta(days=offset)
+        url = f"https://www.tvpassport.com/tv-listings/stations/{station}/{day}"
         try:
             page = fetch_bounded(Request(url, headers={"User-Agent": "Mozilla/5.0"}), MAX_XML).decode("utf-8")
             selector = re.search(r'<select\b[^>]*id="timezone_selector"[^>]*>(.*?)</select>', page, re.S)
@@ -1836,7 +1841,7 @@ def cp24_schedule(feed_ids, now):
             zone = ZoneInfo(selected[1])
             for tag in re.findall(r'<div\b[^>]*\bdata-listDateTime="[^>]+>', page):
                 attrs = dict(re.findall(r'([\w-]+)="([^"]*)"', tag))
-                if attrs.get("data-callsign") != "CP24":
+                if attrs.get("data-callsign") != callsign:
                     continue
                 start = datetime.strptime(attrs["data-listDateTime"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=zone)
                 duration = int(attrs["data-duration"])
@@ -1870,6 +1875,8 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         pass
     if include_regional:
         schedules.update(cp24_schedule(feed_ids, now))
+        schedules.update(passport_schedule(feed_ids, now, "ESTV.us@SD", "estv-hd/18805", "ES.TV", "America/New_York"))
+        schedules.update(passport_schedule(feed_ids, now, "OnTV4U.us@SD", "ontv4u/13142", "ONTV4U", "America/New_York"))
         schedules.update(stingray_canada_schedule(feed_ids, now))
         schedules.update(bbc_south_asia_schedule(feed_ids, now))
         schedules.update(trt_world_schedule(feed_ids, now))
