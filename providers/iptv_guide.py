@@ -1579,7 +1579,7 @@ def pbs_kids_regional_schedule(feed_ids, now):
                         continue
                     subtitle = slot.get("episode_title", "")
                     if isinstance(subtitle, str) and subtitle.strip():
-                        title += " Â· " + subtitle.strip()
+                        title += " \u00b7 " + subtitle.strip()
                     key = int(start.timestamp() * 1000)
                     rows[key] = {"title": title[:180], "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp() * 1000)}
                 except (ValueError, KeyError, TypeError, AttributeError):
@@ -2762,7 +2762,7 @@ def plex_public_schedule(feed_ids, now):
                     continue
                 episode = item.get("title")
                 if isinstance(episode, str) and episode != title:
-                    title += " Â· " + episode
+                    title += " \u00b7 " + episode
                 media_rows = item.get("Media", [])
                 if not isinstance(media_rows, list):
                     continue
@@ -2797,6 +2797,40 @@ def plex_public_schedule(feed_ids, now):
         if not schedules[viewer]:
             del schedules[viewer]
     return schedules
+
+
+PLUTO_PUBLIC_GUIDES = {'50CentAction.us@SD': '68487fb3f212bedacf5a53e3', '70sCinema.us@SD': '5f4d878d3d19b30007d2e782', '80sRewind.us@SD': '5ca525b650be2571e3943c63', '90sKids.us@SD': '6452c814939a590008567a3b', '90sThrowback.us@SD': '5f4d86f519358a00072b978e', 'Andromeda.us@UK': '5e8db96bccae160007c71eec', 'BarRescue.us@SD': '60a3d889a5b3690008dc7fe8', 'BattlestarGalactica.us@SD': '69d7ebff029c431826bd328e', 'Baywatch.us@US': '62bdae69a47b6c00076af298', 'BellatorMMA.us@SD': '5ebc8688f3697d00072f7cf8', 'Bonanza.us@SD': '68e9913c4a666b9054849832', 'CBSSportsHQ.us@SD': '5e9f2c05172a0f0007db4786', 'Cheers.us@CA': '62bdb7f0db2eb30007376d4d', 'ClassicMovieWesterns.us@SD': '61f33318210549000806a530', 'ClassicMoviesChannel.us@SD': '561c5b0dada51f8004c4d855', 'ClassicTVComedy.us@SD': '5f15e32b297f96000768f928', 'ClassicTVFamilies.us@US': '61325d18f5166c00081b84e0', 'ComedyCentralAnimation.us@SD': '64f8a949f5b5e4000862467c', 'Cops.us@SD': '6400bc50953da40008b94668', 'CSI.us@SD': '5efbd29e4aa26700076c0d06', 'CSIMiami.us@SD': '62f54c11b3af68000702c304', 'CSINY.us@SD': '62f54c6439183b000769fb8f', 'DAZNCombat.uk@SD': '64d626ac9b414d000820e2fc', 'Degrassi.us@US': '62bdaf3470f09a000714a2f6', 'DoraTV.us@CA': '62e951258a26d40007b3034c', 'FamilyTies.us@SD': '5f77939a630f530007dde654', 'Farscape.us@SD': '699c1b4c9c3b075ecd513139', 'FlicksofFury.us@SD': '58e55b14ad8e9c364d55f717', 'ForeverKids.us@SD': '56171fafada51f8004c4b40f', 'Frasier.us@CA': '62f4f90e39183b000769f12b', 'GarfieldandFriends.us@US': '677f927554f43dad4b3258aa', 'GordonRamsaysHellsKitchen.us@SD': '62ea45010d0611000839868c', 'Gunsmoke.us@SD': '60f75771dfc72a00071fd0e0', 'HappyDays.us@SD': '5f7794162a4559000781fc12', 'HogansHeroes.us@SD': '68939e206727ec919bb39061', 'ILoveLucy.us@SD': '634f3011f4fff20007431641', 'iCarly.us@SD': '6450209d939a5900084dba1d', 'InkMaster.us@SD': '60807fd5db701400078219c2', 'IronChef.us@US': '682b385876963fba9abf0f26', 'JAG.us@CA': '66a105f4a79dea0008aa5e0f', 'KidsMovieClub.us@SD': '5db0ad56edc89300090d2ebb', 'LEGOKidsTV.us@SD': '60fb01a24795a6000762fe83', 'MarriedwithChildren.us@UK': '66bb3212fe11e5000883ea6b', 'Matlock.us@SD': '60f754f98185580007eb0754', 'MissionImpossible.us@SD': '5f77977bd924d80007eee60c', 'MLB.us@SD': '5e66968a70f34c0007d050be', 'MTVPlutoTV.us@US': '5ca672f515a62078d2ec0ad2', 'NFLChannel.us@SD': '5ced7d5df64be98e07ed47b6', 'NickJrPlutoTV.us@US': '5ca6748a37b88b269472dad9', 'NickelodeonPlutoTV.us@SD': '5ca673e0d0bd6c2689c94ce3', 'Nicktoons.us@CA': '654ca7f92c1d3300086b608c', 'ParamountMovieChannel.us@SD': '5cb0cae7a461406ffe3f5213', 'PBRRidePass.us@SD': '60d39387706fe50007fda8e8', 'PeppaPig.us@SD': '5d14fb6c84dd37df3b4290c5', 'PerryMason.us@SD': '6197086891ddd4000739941a', 'PFLMMA.us@SD': '64f6180130ab3300083d896b', 'PlutoTVAction.us@US': '561d7d484dc7c8770484914a', 'PlutoTVActionMovies.us@CA': '62ea3c2e4823db00072788ed', 'PlutoTVAdventure.us@US': '69d7ebb726eeec84158e28cb', 'PlutoTVComedyMovies.us@CA': '62ea3d24b8e02600071fa296', 'PlutoTVCultFilms.us@US': '5c665db3e6c01b72c4977bc2', 'PlutoTVGameShows.us@SD': '6036e7c385749f00075dbd3b', 'PlutoTVHistory.us@US': '5a4d35dfa5c02e717a234f86', 'PlutoTVHorror.us@US': '569546031a619b8f07ce6e25', 'PlutoTVMilitary.us@SD': '5bb3fea0f711fd76340eebff', 'PlutoTVRetroActionMovies.us@CA': '69a9ae4d3bd16a4ed04240d7', 'PlutoTVRetroKid.us@CA': '6408b41b83f58900081d91ad', 'PlutoTVSciFi.us@CA': '66166cb1307fa30008f275e7', 'PlutoTVScience.us@US': '563a970aa1a1f7fe7c9daad7', 'PlutoTVSpotlight.us@SD': '5ba3fb9c4b078e0f37ad34e8', 'PlutoTVTheTwilightZone.us@SD': '67352ed93a61d4000881f9fa', 'PlutoTVWesterns.us@US': '5b4e94282d4ec87bdcbb87cd', 'RugbyPassTV.uk@SD': '66f137cb483d460008ece053', 'SitcomLegends.us@SD': '633354b63df9700007f6a1b7', 'SmithsonianChannelSelects.us@SD': '5f21ea08007a49000762d349', 'SouthPark.us@CA': '62bdb1c5e25122000798ac79', 'SpongeBobSquarePants.us@CA': '63f87d057533d80008ab9549', 'StarTrek.us@US': '5efbd39f8c4ce900075d7698', 'StarTrekDeepSpaceNine.us@SD': '65c69bbfd77d450008c7ffee', 'StarTrekTheNextGeneration.us@SD': '695c32e61ca20bb8ca802eb9', 'StarTrekVoyager.us@SD': '634dacf51d90320007fcd5fa', 'TheAddamsFamily.us@SD': '5d81607ab737153ea3c1c80e', 'TheAndyGriffithShow.us@SD': '60f75178e7f8aa0007e9c259', 'TheBeverlyHillbillies.us@CA': '6565fefdc917a50008485cc6', 'TheNanny.us@UK': '6391cef9edb23c0008598cee', 'ThePriceIsRight.us@HD': '643f035d5a0cd50008361534', 'ThePriceIsRightTheBarkerEra.us@SD': '64c220e15dc1660008a79c96', 'TheRifleman.us@SD': '5e825550e758c700077b0aef', 'TheWildWildWest.us@SD': '664e640a0120f40008be4582', 'ThreesCompany.us@SD': '5ef3977e5d773400077de284', 'TotallyTurtles.us@US': '5d0c16d686454ead733d08f8', 'TVLandDrama.us@SD': '5d40bebc5e3d2750a2239d7e', 'TVLandSitcoms.us@SD': '5c2d64ffbdf11b71587184b8', 'WeedsNurseJackie.us@SD': '688a44cf5d73ec0a3f49718b', 'YoMTV.us@SD': '5d14fc31252d35decbc4080b'}
+
+def pluto_public_schedule(feed_ids, now):
+    """Read schedules matching the exact public Pluto stream ID."""
+    begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
+    tasks = [(feed_ids[feed], channel) for feed, channel in PLUTO_PUBLIC_GUIDES.items() if feed in feed_ids]
+    def load(task):
+        viewer, channel = task
+        rows = []
+        try:
+            query = urlencode({"start": begin.isoformat().replace("+00:00", "Z"), "stop": end.isoformat().replace("+00:00", "Z")})
+            payload = json.loads(fetch_bounded("https://api.pluto.tv/v2/channels/" + channel + "?" + query, 2 * MAX_XML))
+            if payload.get("_id", channel) != channel:
+                return viewer, rows
+            for item in payload.get("timelines", []):
+                if not isinstance(item, dict):
+                    continue
+                title = item.get("title")
+                if not isinstance(title, str) or not title.strip():
+                    continue
+                start = datetime.fromisoformat(item["start"].replace("Z", "+00:00"))
+                stop = datetime.fromisoformat(item["stop"].replace("Z", "+00:00"))
+                if start.tzinfo is None or stop.tzinfo is None:
+                    continue
+                if not (timedelta(0) < stop - start <= timedelta(hours=12) and stop > begin and start < end):
+                    continue
+                rows.append({"title": title.strip()[:180], "start_epoch_ms": int(start.timestamp()*1000), "stop_epoch_ms": int(stop.timestamp()*1000)})
+        except (OSError, ValueError, TypeError, AttributeError, KeyError, OverflowError):
+            pass
+        return viewer, sorted(rows, key=lambda row: row["start_epoch_ms"])
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        return {viewer: rows for viewer, rows in workers.map(load, tasks) if rows}
 
 
 def refresh_schedule(feed_ids, now, include_regional=False):
@@ -2901,6 +2935,10 @@ def refresh_schedule(feed_ids, now, include_regional=False):
                                         if not any(row.get("stop_epoch_ms", 0) > now.timestamp() * 1000
                                                           for row in schedules.get(viewer, []))}, now))
         schedules.update(plex_public_schedule({key: viewer for key, viewer in feed_ids.items()
+                                               if not any(row.get("stop_epoch_ms", 0) > now.timestamp() * 1000
+                                                          for row in schedules.get(viewer, []))}, now))
+    if include_regional:
+        schedules.update(pluto_public_schedule({key: viewer for key, viewer in feed_ids.items()
                                                if not any(row.get("stop_epoch_ms", 0) > now.timestamp() * 1000
                                                           for row in schedules.get(viewer, []))}, now))
     return schedules
