@@ -1,0 +1,17 @@
+{
+  "source_url": "https://www.brevardfl.gov/Communications/TelevisionGuide",
+  "verified_at": "2026-12-10T00:00:00+00:00",
+  "expires_at": "2026-12-17T00:00:00+00:00",
+  "timezone": "America/New_York",
+  "description": "Published recurring weekly broadcast blocks; miscellaneous programmes fill after meetings. Sunday is day 0. Expire unless the official grid is revalidated.",
+  "daily": [["02:00",240,"Florida Channel Programming"],["06:00",30,"Florida Crossroads"],["06:30",30,"Capitol Update"],["07:00",30,"Florida Crossroads"],["07:30",30,"Capitol Update"]],
+  "weekdays": {
+    "0": [["08:00",30,"Florida Crossroads"],["08:30",30,"Florida Frontiers"],["09:00",240,"Cocoa City Council Meeting"],["13:00",240,"Cocoa Beach City Commission Meeting"],["17:00",30,"Florida Crossroads"],["17:30",30,"Florida Frontiers"],["18:00",240,"Brevard Public Schools"],["22:00",240,"Brevard Public Schools"]],
+    "1": [["08:00",30,"Helping Seniors"],["08:30",30,"Helping Seniors"],["09:00",240,"Melbourne City Council Meeting"],["13:00",240,"Barefoot Bay Recreational District Meeting"],["17:00",30,"Helping Seniors"],["17:30",30,"Helping Seniors"],["18:00",240,"Palm Bay City Council Meeting"],["22:00",240,"West Melbourne City Council Meeting"]],
+    "2": [["08:00",30,"Helping Seniors"],["08:30",30,"Helping Seniors"],["09:00",240,"Brevard County Meeting"],["13:00",240,"Town of Indialantic Council Meeting"],["17:00",30,"Helping Seniors"],["17:30",30,"Helping Seniors"],["18:00",240,"Brevard County Meeting"],["22:00",240,"Brevard County Meeting"]],
+    "3": [["08:00",30,"Helping Seniors"],["08:30",30,"Helping Seniors"],["09:00",240,"Brevard Public Schools"],["13:00",240,"Brevard Public Schools"],["17:00",30,"Helping Seniors"],["17:30",30,"Helping Seniors"],["18:00",240,"Titusville City Council Meeting"],["22:00",240,"Melbourne City Council Meeting"]],
+    "4": [["08:00",30,"Helping Seniors"],["08:30",30,"Helping Seniors"],["09:00",240,"West Melbourne City Council Meeting"],["13:00",240,"Brevard County Meeting"],["17:00",30,"Helping Seniors"],["17:30",30,"Helping Seniors"],["18:00",240,"Brevard County Meeting"],["22:00",240,"Brevard County Meeting"]],
+    "5": [["08:00",30,"Helping Seniors"],["08:30",30,"Helping Seniors"],["09:00",240,"Brevard County Meeting"],["13:00",240,"Palm Bay City Council Meeting"],["17:00",30,"Helping Seniors"],["17:30",30,"Capital Update"],["18:00",240,"Cocoa City Council Meeting"],["22:00",240,"Cocoa Beach City Commission Meeting"]],
+    "6": [["08:00",30,"Florida Crossroads"],["08:30",30,"Florida Frontiers"],["09:00",240,"Town of Indialantic Council Meeting"],["13:00",240,"Brevard County Meeting"],["17:00",30,"Florida Crossroads"],["17:30",30,"Florida Frontiers"],["18:00",240,"Barefoot Bay Recreation District Meeting"],["22:00",240,"Titusville City Council"]]
+  }
+}

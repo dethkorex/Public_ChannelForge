@@ -1492,6 +1492,35 @@ def elevation_stirr_schedule(feed_ids, now):
     return {viewer: [programmes[key] for key in sorted(programmes)]} if programmes else {}
 
 
+def brevard_schedule(feed_ids, now):
+    viewer = feed_ids.get("BrevardGovernmentAccessTV.us@SD")
+    if not viewer:
+        return {}
+    try:
+        data = json.loads(Path(__file__).with_name("brevard_schedule.json").read_text(encoding="utf-8"))
+        verified = datetime.fromisoformat(data["verified_at"])
+        expires = datetime.fromisoformat(data["expires_at"])
+        if not verified.tzinfo or not expires.tzinfo or not (verified <= now < expires <= verified + timedelta(days=7)):
+            return {}
+        zone = ZoneInfo(data["timezone"])
+        day = now.astimezone(zone).date()
+        programmes = {}
+        for offset in (-1, 0, 1):
+            date = day + timedelta(days=offset)
+            entries = data["daily"] + data["weekdays"][str((date.weekday() + 1) % 7)]
+            for clock, minutes, title in entries:
+                if type(minutes) is not int or not 0 < minutes <= 240 or not isinstance(title, str) or not title.strip():
+                    continue
+                start = datetime.combine(date, datetime.strptime(clock, "%H:%M").time(), zone)
+                stop = start + timedelta(minutes=minutes)
+                if verified <= start < min(stop, now + timedelta(hours=13)) and stop <= expires and stop > now - timedelta(hours=1):
+                    key = int(start.timestamp() * 1000)
+                    programmes[key] = {"title": title[:180], "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp() * 1000)}
+        return {viewer: [programmes[key] for key in sorted(programmes)]} if programmes else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
 def stingray_samsung_schedule(feed_ids, now):
     channels = {
         "ZenLIFEbyStingray.ca@HD": "zenlife-by-stingray",
@@ -2547,6 +2576,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(akc_breeds_schedule(feed_ids, now))
         schedules.update(cricket_gold_schedule(feed_ids, now))
         schedules.update(stingray_samsung_schedule(feed_ids, now))
+        schedules.update(brevard_schedule(feed_ids, now))
         schedules.update(elevation_stirr_schedule(feed_ids, now))
         schedules.update(mad_river_schedule(feed_ids, now))
         schedules.update(glc_schedule(feed_ids, now))
