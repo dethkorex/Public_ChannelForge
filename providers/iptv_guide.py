@@ -1821,6 +1821,44 @@ def epgpw_us_schedule(feed_ids, now):
     return schedules
 
 
+def rally_tv_schedule(feed_ids, now):
+    viewer = feed_ids.get("RallyTV.us@SD")
+    if not viewer:
+        return {}
+    try:
+        request = Request("https://www.rally.tv/en/epg", headers={"User-Agent": "Mozilla/5.0"})
+        page = fetch_bounded(request, 4 * MAX_XML).decode("utf-8")
+        parts = []
+        for raw in re.findall(r'self\.__next_f\.push\((\[.*?\])\)</script>', page, re.S):
+            try:
+                item = json.loads(raw)
+                if len(item) > 1 and item[0] == 1 and isinstance(item[1], str):
+                    parts.append(item[1])
+            except (ValueError, TypeError):
+                continue
+        flight = ''.join(parts)
+        marker = re.search(r'"title":"Rally TV",.{0,500}?"type":"epg","cards":', flight)
+        if not marker:
+            return {}
+        events = json.JSONDecoder().raw_decode(flight[marker.end():])[0]
+        if not isinstance(events, list) or len(events) > 5000:
+            return {}
+    except (OSError, ValueError, TypeError):
+        return {}
+    rows = {}
+    for event in events:
+        try:
+            start = datetime.fromisoformat(event["start_time"].replace('Z', '+00:00'))
+            stop = datetime.fromisoformat(event["end_time"].replace('Z', '+00:00'))
+            title = event["title"].strip()[:180]
+            if title and start.tzinfo and stop.tzinfo and start < stop and stop > now and start < now + timedelta(hours=24):
+                key = int(start.timestamp() * 1000)
+                rows[key] = {"title": title, "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp() * 1000)}
+        except (ValueError, TypeError, KeyError, AttributeError):
+            continue
+    return {viewer: [rows[key] for key in sorted(rows)]} if rows else {}
+
+
 def awe_international_schedule(feed_ids, now):
     viewer = feed_ids.get("AWEInternational.us@SD")
     if not viewer:
@@ -2054,6 +2092,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     except (OSError, ValueError, ElementTree.ParseError):
         pass
     if include_regional:
+        schedules.update(rally_tv_schedule(feed_ids, now))
         schedules.update(awe_international_schedule(feed_ids, now))
         schedules.update(fox_radio_schedule(feed_ids, now))
         schedules.update(ace_country_schedule(feed_ids, now))
