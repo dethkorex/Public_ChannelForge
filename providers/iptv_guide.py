@@ -2106,6 +2106,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
             ("OANPlus.us@KPVMLD", "11708189620", "kpvm-one-america-plus", "KPVM One America Plus", "America/Los_Angeles"),
             ("DistrictofColumbiaNetwork.us@SD", "69028304", "district-of-columbia-network", "District of Columbia Network", "America/New_York"),
             ("SFGovTV.us@SD", "69043475", "sfgov-tv", "SFGOV TV", "America/Los_Angeles"),
+            ("CaliforniaMusicChannel.us@SD", "1700934177", "califnoria-music-channel", "Califnoria Music Channel", "America/Los_Angeles"),
         ):
             schedules.update(station_ott_schedule(feed_ids, now, *station))
         schedules.update(rally_tv_schedule(feed_ids, now))
@@ -2119,6 +2120,8 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(passport_schedule(feed_ids, now, "OnTV4U.us@SD", "ontv4u/13142", "ONTV4U", "America/New_York"))
         schedules.update(passport_schedule(feed_ids, now, "RealAmericasVoice.us@KPVMLD",
             "americas-voice-kpvmdl3-las-vegas-nc/18514", "KPVM-LD3", "America/Los_Angeles"))
+        schedules.update(passport_schedule(feed_ids, now, "iHolyfieldTV.us@WHPSCD",
+            "iholyfield-tv/36049", "iHoly", "America/Detroit"))
         schedules.update(stingray_canada_schedule(feed_ids, now))
         schedules.update(bbc_south_asia_schedule(feed_ids, now))
         schedules.update(trt_world_schedule(feed_ids, now))
