@@ -2640,6 +2640,43 @@ def telvue_station_schedules(feed_ids, now):
     return schedules
 
 
+def history_asia_schedule(feed_ids, now):
+    viewer = feed_ids.get("HistoryAsia.us@SD")
+    if not viewer:
+        return {}
+    try:
+        payload = json.loads(fetch_bounded("https://contenthub-api.eco.astro.com.my/channel/144.json", 2 * MAX_XML))
+        channel = payload.get("response", {})
+        if str(channel.get("id")) != "144" or channel.get("title") != "History HD":
+            return {}
+        begin = int((now - timedelta(hours=1)).timestamp() * 1000)
+        end = int((now + timedelta(hours=13)).timestamp() * 1000)
+        rows = {}
+        for day in channel.get("schedule", {}).values():
+            if not isinstance(day, list):
+                continue
+            for item in day:
+                if not isinstance(item, dict) or "English" not in item.get("language", []):
+                    continue
+                title = item.get("title")
+                if not isinstance(title, str) or not title.strip():
+                    continue
+                try:
+                    start = datetime.fromisoformat(item["eventStartMyt"])
+                    stop = datetime.fromisoformat(item["eventEndMyt"])
+                    if start.tzinfo is None or stop.tzinfo is None:
+                        continue
+                    start_ms, stop_ms = int(start.timestamp() * 1000), int(stop.timestamp() * 1000)
+                    if not (0 < stop_ms - start_ms <= 6 * 3600000 and stop_ms > begin and start_ms < end):
+                        continue
+                    rows[(start_ms, stop_ms)] = {"title": title.strip()[:180], "start_epoch_ms": start_ms, "stop_epoch_ms": stop_ms}
+                except (KeyError, TypeError, ValueError, OverflowError):
+                    continue
+        return {viewer: [rows[key] for key in sorted(rows)]} if rows else {}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
 PLEX_PUBLIC_GUIDES = {
     "ACLCornholeTV.us@SD": "63504925a97bd70eaef54f01",
     "CampSpoopy.us@SD": "6164a963766ab4f9f57e81b1",
@@ -2785,6 +2822,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(lakewood_schedule(feed_ids, now))
         schedules.update(belmont_schedule(feed_ids, now))
         schedules.update(pbs_kids_regional_schedule(feed_ids, now))
+        schedules.update(history_asia_schedule(feed_ids, now))
         schedules.update(elevation_stirr_schedule(feed_ids, now))
         schedules.update(mad_river_schedule(feed_ids, now))
         schedules.update(glc_schedule(feed_ids, now))
