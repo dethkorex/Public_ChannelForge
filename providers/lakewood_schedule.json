@@ -1,0 +1,132 @@
+{
+  "source": "https://www.lakewoodca.gov/About/CityTV/Schedule",
+  "timezone": "America/Los_Angeles",
+  "expires_at": "2026-12-12T00:00:00-08:00",
+  "note": "December 6-12 AM/PM grid. Page 3 has conflicting weekday/date labels and is excluded.",
+  "days": {
+    "2026-12-10": [
+      [
+        "00:00",
+        "Award of Valor"
+      ],
+      [
+        "02:00",
+        "American Vision"
+      ],
+      [
+        "03:00",
+        "John Russell Pope Architect"
+      ],
+      [
+        "03:30",
+        "Community Digest"
+      ],
+      [
+        "04:00",
+        "California Gold: See's Candy"
+      ],
+      [
+        "04:30",
+        "Eco Garden"
+      ],
+      [
+        "05:00",
+        "This is Lakewood"
+      ],
+      [
+        "05:30",
+        "2026 Lakewood Beautiful: Profile Winners"
+      ],
+      [
+        "06:00",
+        "Community Digest"
+      ],
+      [
+        "06:30",
+        "City Council Meeting"
+      ],
+      [
+        "07:30",
+        "Right to Breathe"
+      ],
+      [
+        "08:00",
+        "Award of Valor"
+      ],
+      [
+        "10:00",
+        "Community Digest"
+      ],
+      [
+        "10:30",
+        "Shop Lakewood"
+      ],
+      [
+        "11:00",
+        "The Plane"
+      ],
+      [
+        "11:30",
+        "California Water Awareness"
+      ]
+    ],
+    "2026-12-11": [
+      [
+        "00:00",
+        "Art Nouveau"
+      ],
+      [
+        "01:00",
+        "Drip and Sprinkle Care"
+      ],
+      [
+        "02:00",
+        "Cafe 5050"
+      ],
+      [
+        "02:30",
+        "2026 Lakewood Beautiful: Profile Winners"
+      ],
+      [
+        "03:00",
+        "190 Acres of Fun"
+      ],
+      [
+        "03:30",
+        "Community Digest"
+      ],
+      [
+        "04:00",
+        "Concert in the Park"
+      ],
+      [
+        "06:00",
+        "Community Digest"
+      ],
+      [
+        "06:30",
+        "Snapshot 2024"
+      ],
+      [
+        "07:00",
+        "California Gold: Holiday Star"
+      ],
+      [
+        "07:30",
+        "Cafe 5050"
+      ],
+      [
+        "08:00",
+        "Shakespeare in the Park: Cymbeline"
+      ],
+      [
+        "10:00",
+        "Community Digest"
+      ],
+      [
+        "10:30",
+        "Lakewood Youth Sports"
+      ]
+    ]
+  }
+}

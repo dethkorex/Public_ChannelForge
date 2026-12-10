@@ -1492,6 +1492,32 @@ def elevation_stirr_schedule(feed_ids, now):
     return {viewer: [programmes[key] for key in sorted(programmes)]} if programmes else {}
 
 
+def lakewood_schedule(feed_ids, now):
+    viewer = feed_ids.get("CityTVLakewood.us@SD")
+    if not viewer:
+        return {}
+    try:
+        data = json.loads(Path(__file__).with_name("lakewood_schedule.json").read_text(encoding="utf-8"))
+        expires = datetime.fromisoformat(data["expires_at"])
+        if not expires.tzinfo or now >= expires:
+            return {}
+        zone = ZoneInfo("America/Los_Angeles")
+        rows = {}
+        for day, entries in data["days"].items():
+            midnight = datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=zone)
+            for half in (0, 12):
+                starts = [(midnight + timedelta(hours=half + int(clock[:2]), minutes=int(clock[3:])), title)
+                          for clock, title in entries]
+                for index, (start, title) in enumerate(starts):
+                    stop = starts[index + 1][0] if index + 1 < len(starts) else midnight + timedelta(hours=half + 12)
+                    if title and start < min(stop, now + timedelta(hours=13)) and stop > now - timedelta(hours=1) and stop <= expires:
+                        key = int(start.timestamp() * 1000)
+                        rows[key] = {"title": title[:180], "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp() * 1000)}
+        return {viewer: [rows[key] for key in sorted(rows)]} if rows else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
 def charlotte_schedule(feed_ids, now):
     viewer = feed_ids.get("CCTV.us@SD")
     if not viewer:
@@ -2604,6 +2630,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(stingray_samsung_schedule(feed_ids, now))
         schedules.update(brevard_schedule(feed_ids, now))
         schedules.update(charlotte_schedule(feed_ids, now))
+        schedules.update(lakewood_schedule(feed_ids, now))
         schedules.update(elevation_stirr_schedule(feed_ids, now))
         schedules.update(mad_river_schedule(feed_ids, now))
         schedules.update(glc_schedule(feed_ids, now))
