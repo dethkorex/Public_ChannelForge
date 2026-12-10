@@ -162,6 +162,8 @@ def additional_schedules(feed_ids, now):
         candidates.setdefault("SamsungTVPlus/gb", {})["GBBD1100009M9"] = feed_ids["SoReal.us@UK"]
     if "StingrayHolidayscapes.ca@HD" in feed_ids:
         candidates.setdefault("SamsungTVPlus/ca", {})["CA4000013R"] = feed_ids["StingrayHolidayscapes.ca@HD"]
+    if "EurovisionSport.uk@Europe" in feed_ids:
+        candidates.setdefault("Plex/gb", {})["64305451fc3be5947773c339-69c416084906b54471aab101"] = feed_ids["EurovisionSport.uk@Europe"]
 
     def load(item):
         path, matches = item
