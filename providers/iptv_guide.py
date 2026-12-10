@@ -1492,6 +1492,59 @@ def elevation_stirr_schedule(feed_ids, now):
     return {viewer: [programmes[key] for key in sorted(programmes)]} if programmes else {}
 
 
+def pbs_kids_regional_schedule(feed_ids, now):
+    """PBS KIDS uses its national clock schedule in each regional feed's zone."""
+    feeds = {"PBSKidsAlaska.us@SD": "America/Anchorage", "PBSKidsMountain.us@SD": "America/Denver"}
+    selected = {feed: zone for feed, zone in feeds.items() if feed in feed_ids}
+    if not selected:
+        return {}
+    query = "query getStationTVListings($station_callsign: String!, $date: String!) { tvSchedulesFeeds(station_callsign: $station_callsign, date: $date) { short_name listings { episode_title minutes start_time title } } }"
+    dates = {now.astimezone(ZoneInfo(zone)).date() + timedelta(days=offset)
+             for zone in selected.values() for offset in (0, 1)}
+    listings = {}
+    for day in sorted(dates):
+        try:
+            body = json.dumps({"query": query, "variables": {"station_callsign": "PBSKIDS247", "date": day.strftime("%Y%m%d")}}).encode()
+            request = Request("https://graph.services.pbskids.org", data=body,
+                              headers={"Content-Type": "application/json", "Origin": "https://pbskids.org"})
+            data = json.loads(fetch_bounded(request, MAX_XML))
+            schedule = data["data"]["tvSchedulesFeeds"]
+            if len(schedule) == 1 and schedule[0]["short_name"] == "Kids 24/7":
+                listings[day] = schedule[0]["listings"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    result = {}
+    for feed, zone_name in selected.items():
+        zone = ZoneInfo(zone_name)
+        rows = {}
+        for day, slots in listings.items():
+            for slot in slots:
+                try:
+                    clock, minutes = slot["start_time"], slot["minutes"]
+                    title = slot["title"].strip()
+                    if not title or not isinstance(clock, str) or not re.fullmatch(r"[0-2][0-9][0-5][0-9]", clock):
+                        continue
+                    if type(minutes) not in (int, float) or not 0 < minutes <= 180:
+                        continue
+                    start = datetime.combine(day, datetime.strptime(clock, "%H%M").time(), zone)
+                    stop = start + timedelta(minutes=minutes)
+                    if start >= now + timedelta(hours=13) or stop <= now - timedelta(hours=1):
+                        continue
+                    subtitle = slot.get("episode_title", "")
+                    if isinstance(subtitle, str) and subtitle.strip():
+                        title += " · " + subtitle.strip()
+                    key = int(start.timestamp() * 1000)
+                    rows[key] = {"title": title[:180], "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp() * 1000)}
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+        ordered = [rows[key] for key in sorted(rows)]
+        clean = [row for row in ordered if not any(other is not row and row["start_epoch_ms"] < other["stop_epoch_ms"]
+                 and other["start_epoch_ms"] < row["stop_epoch_ms"] for other in ordered)]
+        if clean:
+            result[feed_ids[feed]] = clean
+    return result
+
+
 def belmont_schedule(feed_ids, now):
     viewer = feed_ids.get("BMCHDTV.us@SD")
     if not viewer:
@@ -2656,6 +2709,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(charlotte_schedule(feed_ids, now))
         schedules.update(lakewood_schedule(feed_ids, now))
         schedules.update(belmont_schedule(feed_ids, now))
+        schedules.update(pbs_kids_regional_schedule(feed_ids, now))
         schedules.update(elevation_stirr_schedule(feed_ids, now))
         schedules.update(mad_river_schedule(feed_ids, now))
         schedules.update(glc_schedule(feed_ids, now))
