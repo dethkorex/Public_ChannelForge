@@ -33,6 +33,7 @@ XUMO_GUIDE = "https://valencia-app-mds.xumo.com/v2/epg/10006"
 XUMO_CURRENT_OFFSETS = {
     "99951318": 250, "99951328": 200, "99951344": 350, "99951545": 350, "99991121": 400, "99991742": 400,
     "99951409": 200,
+    "99951376": 300,
 }
 XUMO_FEED_ALIASES = {
     "99951318": "AmericanNinjaWarrior.us@SD",
