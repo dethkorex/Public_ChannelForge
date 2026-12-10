@@ -1821,6 +1821,41 @@ def epgpw_us_schedule(feed_ids, now):
     return schedules
 
 
+def awe_international_schedule(feed_ids, now):
+    viewer = feed_ids.get("AWEInternational.us@SD")
+    if not viewer:
+        return {}
+    try:
+        request = Request("https://awetv.com/iFrameSched/awe-epg.php", headers={"User-Agent": "Mozilla/5.0"})
+        page = fetch_bounded(request, 2 * MAX_XML).decode("utf-8")
+        marker = re.search(r'"AWE International"\s*:\s*', page)
+        if not marker:
+            return {}
+        events = json.JSONDecoder().raw_decode(page[marker.end():])[0]
+        if not isinstance(events, list) or len(events) > 1000:
+            return {}
+    except (OSError, ValueError, TypeError):
+        return {}
+    rows = {}
+    for event in events:
+        try:
+            if event.get("channel") != "WIT":
+                continue
+            start = datetime.fromisoformat(event["scheduleStartDateTime"])
+            duration = int(event["durationSeconds"])
+            episode = event["episode"]
+            show = episode["show"]["title"].strip()
+            detail = episode.get("title", "").strip()
+            title = (show + (" - " + detail if detail and detail != show else ""))[:180]
+            stop = start + timedelta(seconds=duration)
+            if show and start.tzinfo and 0 < duration <= 86400 and stop > now and start < now + timedelta(hours=24):
+                key = int(start.timestamp()) * 1000
+                rows[key] = {"title": title, "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp()) * 1000}
+        except (ValueError, TypeError, KeyError, AttributeError):
+            continue
+    return {viewer: [rows[key] for key in sorted(rows)]} if rows else {}
+
+
 def fox_radio_schedule(feed_ids, now):
     viewer = feed_ids.get("FoxNewsRadio.us@SD")
     if not viewer:
@@ -2019,6 +2054,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     except (OSError, ValueError, ElementTree.ParseError):
         pass
     if include_regional:
+        schedules.update(awe_international_schedule(feed_ids, now))
         schedules.update(fox_radio_schedule(feed_ids, now))
         schedules.update(ace_country_schedule(feed_ids, now))
         schedules.update(pbc_tv_schedule(feed_ids, now))
