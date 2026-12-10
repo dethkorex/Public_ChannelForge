@@ -2726,6 +2726,8 @@ def history_asia_schedule(feed_ids, now):
 
 
 PLEX_PUBLIC_GUIDES = {
+    "SmurfTV.us@SD": "639b8d803f4612cc150a5721",
+    "SkwadPlay.us@SD": "5f170d62b898490041b49374",
     "ACLCornholeTV.us@SD": "63504925a97bd70eaef54f01",
     "CampSpoopy.us@SD": "6164a963766ab4f9f57e81b1",
     "Getfactual.us@UK": "6699937717c9985deeb74e39",
