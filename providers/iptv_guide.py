@@ -1365,6 +1365,7 @@ def stingray_samsung_schedule(feed_ids, now):
     channels = {
         "ZenLIFEbyStingray.ca@HD": "zenlife-by-stingray",
         "MovieMusicbyStingray.ca@HD": "stingray-movie-music",
+        "StingrayHolidayHits.ca@SD": "stingray-greatest-holiday-hits",
     }
     schedules = {}
     begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
