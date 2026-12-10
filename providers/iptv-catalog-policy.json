@@ -1,0 +1,24 @@
+{
+  "excluded_categories": [
+    "religious"
+  ],
+  "require_feed_languages": [
+    "eng"
+  ],
+  "excluded_stations": {
+    "ResurrectionTV.gh": "religious programming",
+    "SangatTV.uk": "religious programming",
+    "SupremeMasterTV.tw": "religious programming",
+    "TBNArmenia.us": "religious programming",
+    "TBNPolska.pl": "religious programming",
+    "TLN.ca": "religious programming",
+    "AbanteTV.ph": "non-English or multilingual programming despite upstream English tag",
+    "DDMeghalaya.in": "non-English or multilingual programming despite upstream English tag",
+    "DDNagaland.in": "non-English or multilingual programming despite upstream English tag",
+    "GSShop.kr": "non-English or multilingual programming despite upstream English tag",
+    "HiDost.in": "non-English or multilingual programming despite upstream English tag",
+    "InooroTV.ke": "non-English or multilingual programming despite upstream English tag",
+    "MBCFM.ae": "non-English or multilingual programming despite upstream English tag",
+    "MegaTV.us": "non-English or multilingual programming despite upstream English tag"
+  }
+}
