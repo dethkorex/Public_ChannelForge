@@ -95,6 +95,53 @@ PLUTO_FEED_ALIASES = {
     "PlutoTV/us#5d0c16d686454ead733d08f8": "TotallyTurtles.us@US",
     "PlutoTV/us#5d14fc31252d35decbc4080b": "YoMTV.us@SD"
 }
+PLUTO_FEED_ALIASES.update({
+    "PlutoTV/us#68487fb3f212bedacf5a53e3": "50CentAction.us@SD",
+    "PlutoTV/us#5f4d878d3d19b30007d2e782": "70sCinema.us@SD",
+    "PlutoTV/us#5ca525b650be2571e3943c63": "80sRewind.us@SD",
+    "PlutoTV/us#5f4d86f519358a00072b978e": "90sThrowback.us@SD",
+    "PlutoTV/gb#5e8db96bccae160007c71eec": "Andromeda.us@UK",
+    "PlutoTV/us#60a3d889a5b3690008dc7fe8": "BarRescue.us@SD",
+    "PlutoTV/us#69d7ebff029c431826bd328e": "BattlestarGalactica.us@SD",
+    "PlutoTV/ca#62bdae69a47b6c00076af298": "Baywatch.us@US",
+    "PlutoTV/us#68e9913c4a666b9054849832": "Bonanza.us@SD",
+    "PlutoTV/us#561c5b0dada51f8004c4d855": "ClassicMoviesChannel.us@SD",
+    "PlutoTV/us#5f15e32b297f96000768f928": "ClassicTVComedy.us@SD",
+    "PlutoTV/us#61325d18f5166c00081b84e0": "ClassicTVFamilies.us@US",
+    "PlutoTV/ca#64f8a949f5b5e4000862467c": "ComedyCentralAnimation.us@SD",
+    "PlutoTV/us#5f77939a630f530007dde654": "FamilyTies.us@SD",
+    "PlutoTV/us#58e55b14ad8e9c364d55f717": "FlicksofFury.us@SD",
+    "PlutoTV/ca#62ea45010d0611000839868c": "GordonRamsaysHellsKitchen.us@SD",
+    "PlutoTV/us#68939e206727ec919bb39061": "HogansHeroes.us@SD",
+    "PlutoTV/us#634f3011f4fff20007431641": "ILoveLucy.us@SD",
+    "PlutoTV/us#60807fd5db701400078219c2": "InkMaster.us@SD",
+    "PlutoTV/ca#66a105f4a79dea0008aa5e0f": "JAG.us@CA",
+    "PlutoTV/ca#66bb3212fe11e5000883ea6b": "MarriedwithChildren.us@UK",
+    "PlutoTV/us#60f754f98185580007eb0754": "Matlock.us@SD",
+    "PlutoTV/us#5f77977bd924d80007eee60c": "MissionImpossible.us@SD",
+    "PlutoTV/ca#654ca7f92c1d3300086b608c": "Nicktoons.us@CA",
+    "PlutoTV/us#5d14fb6c84dd37df3b4290c5": "PeppaPig.us@SD",
+    "PlutoTV/us#6197086891ddd4000739941a": "PerryMason.us@SD",
+    "PlutoTV/us#561d7d484dc7c8770484914a": "PlutoTVAction.us@US",
+    "PlutoTV/us#69d7ebb726eeec84158e28cb": "PlutoTVAdventure.us@US",
+    "PlutoTV/us#5c665db3e6c01b72c4977bc2": "PlutoTVCultFilms.us@US",
+    "PlutoTV/ca#69a9ae4d3bd16a4ed04240d7": "PlutoTVRetroActionMovies.us@CA",
+    "PlutoTV/ca#6408b41b83f58900081d91ad": "PlutoTVRetroKid.us@CA",
+    "PlutoTV/ca#66166cb1307fa30008f275e7": "PlutoTVSciFi.us@CA",
+    "PlutoTV/us#563a970aa1a1f7fe7c9daad7": "PlutoTVScience.us@US",
+    "PlutoTV/us#67352ed93a61d4000881f9fa": "PlutoTVTheTwilightZone.us@SD",
+    "PlutoTV/gb#66f137cb483d460008ece053": "RugbyPassTV.uk@SD",
+    "PlutoTV/us#60d39387706fe50007fda8e8": "PBRRidePass.us@SD",
+    "PlutoTV/ca#63f87d057533d80008ab9549": "SpongeBobSquarePants.us@CA",
+    "PlutoTV/ca#62bdb1c5e25122000798ac79": "SouthPark.us@CA",
+    "PlutoTV/us#5e825550e758c700077b0aef": "TheRifleman.us@SD",
+    "PlutoTV/us#664e640a0120f40008be4582": "TheWildWildWest.us@SD",
+    "PlutoTV/us#5d40bebc5e3d2750a2239d7e": "TVLandDrama.us@SD",
+    "PlutoTV/us#5c2d64ffbdf11b71587184b8": "TVLandSitcoms.us@SD",
+    "PlutoTV/us#633354b63df9700007f6a1b7": "SitcomLegends.us@SD",
+    "PlutoTV/ca#688a44cf5d73ec0a3f49718b": "WeedsNurseJackie.us@SD"
+})
+
 _lock = Lock()
 _checked = float("-inf")
 _programs = {}
@@ -1213,10 +1260,10 @@ def vsin_schedule(feed_ids, now):
             if "SiriusXM" in text:
                 continue
             if ("Fridays" in text and weekday != 4 or "Thursdays" in text and "until" not in text and weekday != 3
-                    or "Wednesdays" in text and weekday != 2 or "Mon – Wed" in text and weekday > 2
-                    or "Mon – Thu" in text and weekday > 3):
+                    or "Wednesdays" in text and weekday != 2 or "Mon â€“ Wed" in text and weekday > 2
+                    or "Mon â€“ Thu" in text and weekday > 3):
                 continue
-            clock = re.search(r'class="tl-time">(\d+:\d+ [AP]M) – (\d+:\d+ [AP]M)<', article)
+            clock = re.search(r'class="tl-time">(\d+:\d+ [AP]M) â€“ (\d+:\d+ [AP]M)<', article)
             title = re.search(r'<h3>(.*?)</h3>', article, re.S)
             if not clock or not title:
                 continue
@@ -1532,7 +1579,7 @@ def pbs_kids_regional_schedule(feed_ids, now):
                         continue
                     subtitle = slot.get("episode_title", "")
                     if isinstance(subtitle, str) and subtitle.strip():
-                        title += " · " + subtitle.strip()
+                        title += " Â· " + subtitle.strip()
                     key = int(start.timestamp() * 1000)
                     rows[key] = {"title": title[:180], "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp() * 1000)}
                 except (ValueError, KeyError, TypeError, AttributeError):
@@ -2715,7 +2762,7 @@ def plex_public_schedule(feed_ids, now):
                     continue
                 episode = item.get("title")
                 if isinstance(episode, str) and episode != title:
-                    title += " · " + episode
+                    title += " Â· " + episode
                 media_rows = item.get("Media", [])
                 if not isinstance(media_rows, list):
                     continue
