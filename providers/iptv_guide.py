@@ -1492,6 +1492,30 @@ def elevation_stirr_schedule(feed_ids, now):
     return {viewer: [programmes[key] for key in sorted(programmes)]} if programmes else {}
 
 
+def belmont_schedule(feed_ids, now):
+    viewer = feed_ids.get("BMCHDTV.us@SD")
+    if not viewer:
+        return {}
+    try:
+        data = json.loads(Path(__file__).with_name("belmont_schedule.json").read_text(encoding="utf-8"))
+        expires = datetime.fromisoformat(data["expires_at"])
+        if not expires.tzinfo or now >= expires:
+            return {}
+        zone = ZoneInfo("America/New_York")
+        entries = sorted((datetime.fromisoformat(day + "T" + clock).replace(tzinfo=zone), title)
+                         for day, slots in data["days"].items() for clock, title in slots)
+        rows = []
+        for (start, title), (stop, _) in zip(entries, entries[1:]):
+            if not title or not timedelta(0) < stop - start <= timedelta(hours=6):
+                continue
+            if start < now + timedelta(hours=13) and stop > now - timedelta(hours=1) and stop <= expires:
+                rows.append({"title": title[:180], "start_epoch_ms": int(start.timestamp() * 1000),
+                             "stop_epoch_ms": int(stop.timestamp() * 1000)})
+        return {viewer: rows} if rows else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
 def lakewood_schedule(feed_ids, now):
     viewer = feed_ids.get("CityTVLakewood.us@SD")
     if not viewer:
@@ -2631,6 +2655,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(brevard_schedule(feed_ids, now))
         schedules.update(charlotte_schedule(feed_ids, now))
         schedules.update(lakewood_schedule(feed_ids, now))
+        schedules.update(belmont_schedule(feed_ids, now))
         schedules.update(elevation_stirr_schedule(feed_ids, now))
         schedules.update(mad_river_schedule(feed_ids, now))
         schedules.update(glc_schedule(feed_ids, now))
