@@ -21,7 +21,12 @@ jobs:
       - name: Refresh regional XMLTV sources once daily
         if: github.event.schedule == '29 19 * * *'
         run: python -m scripts.import_regional_guides directory/program-guide-feeds.json directory/regional-guide.json
-      - run: python -m scripts.publish_iptv_guide directory/program-guide-feeds.json directory/program-guide.json --regional-cache directory/regional-guide.json
+      - name: Refresh current-program feeds
+        if: github.event.schedule == '*/5 * * * *'
+        run: python -m scripts.publish_current_guides directory/program-guide-feeds.json directory/program-guide.json directory/regional-guide.json
+      - name: Refresh full guide
+        if: github.event.schedule != '*/5 * * * *'
+        run: python -m scripts.publish_iptv_guide directory/program-guide-feeds.json directory/program-guide.json --regional-cache directory/regional-guide.json
       - name: Publish fresh listings
         run: |
           git config user.name 'github-actions[bot]'
