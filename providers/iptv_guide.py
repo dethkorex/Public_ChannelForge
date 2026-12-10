@@ -2315,6 +2315,76 @@ def beverly_hills_schedule(feed_ids, now):
         return {}
 
 
+def telvue_day_rows(html, day, now):
+    """TelVue displays minute-rounded starts alongside precise media durations."""
+    marker = re.search(r'id=["\']simple_schedule["\']', html)
+    if marker is None:
+        return []
+    content = html[marker.start():]
+    heading = re.search(r"(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\s+(\d{1,2}/\d{1,2}/\d{4})", content)
+    if heading is None or datetime.strptime(heading[1], "%m/%d/%Y").date() != day:
+        return []
+    zone = ZoneInfo("America/New_York")
+    rows = []
+    for block in re.findall(r"<tr\b[^>]*>(.*?)</tr>", content, re.S):
+        cells = [unescape(re.sub(r"<[^>]*>", " ", cell)).strip()
+                 for cell in re.findall(r"<td\b[^>]*>(.*?)</td>", block, re.S)]
+        if len(cells) < 3:
+            continue
+        clock = re.fullmatch(r"(\d{1,2}:\d{2} [AP]M)( \(previous day\))?", cells[0])
+        duration = re.fullmatch(r"(\d{2}):(\d{2}):(\d{2})", cells[2])
+        if not clock or not duration or not cells[1]:
+            continue
+        start_day = day - timedelta(days=bool(clock[2]))
+        start = datetime.combine(start_day, datetime.strptime(clock[1], "%I:%M %p").time(), zone)
+        seconds = sum(int(value) * scale for value, scale in zip(duration.groups(), (3600, 60, 1)))
+        if not 0 < seconds <= 8 * 3600:
+            continue
+        end = start + timedelta(seconds=seconds)
+        rows.append({"title": re.sub(r"\s+", " ", cells[1])[:180],
+                     "start_epoch_ms": int(start.timestamp()) * 1000,
+                     "stop_epoch_ms": int(end.timestamp()) * 1000})
+    rows.sort(key=lambda row: row["start_epoch_ms"])
+    for row, following in zip(rows, rows[1:]):
+        overlap = row["stop_epoch_ms"] - following["start_epoch_ms"]
+        if 0 < overlap < 60000:
+            row["stop_epoch_ms"] = following["start_epoch_ms"]
+    return [row for row in rows if row["stop_epoch_ms"] > now.timestamp() * 1000
+            and row["start_epoch_ms"] < (now + timedelta(hours=24)).timestamp() * 1000
+            and not any(other is not row and row["start_epoch_ms"] < other["stop_epoch_ms"]
+                        and other["start_epoch_ms"] < row["stop_epoch_ms"] for other in rows)]
+
+
+def central_vermont_schedule(feed_ids, now):
+    schedules = {}
+    day = now.astimezone(ZoneInfo("America/New_York")).date()
+    for site, number in ((1, 192), (2, 194)):
+        viewer = feed_ids.get(f"CVTVChannel{number}.us@SD")
+        if not viewer:
+            continue
+        rows = {}
+        for offset in (0, 1):
+            target = day + timedelta(days=offset)
+            try:
+                if offset == 0:
+                    html = fetch_bounded(f"https://barre-vt.telvuera.com/external_schedule/simple_day_schedule?id={site}", MAX_XML).decode("utf-8")
+                    if f"Channel {number}" not in html:
+                        continue
+                else:
+                    url = (f"https://barre-vt.telvuera.com/external_schedule/select_calendar_view_day/{site}"
+                           f"?day={target.day}&month={target.month}&year={target.year}")
+                    text = fetch_bounded(Request(url, headers={"Accept": "text/javascript", "X-Requested-With": "XMLHttpRequest"}), MAX_XML).decode("utf-8")
+                    # Decode response strings as data; never execute the returned JavaScript.
+                    html = "\n".join(json.loads(encoded) for encoded in re.findall(r'\.replaceWith\(("(?:\\.|[^"\\])*")\)', text))
+                for row in telvue_day_rows(html, target, now):
+                    rows[row["start_epoch_ms"]] = row
+            except (OSError, ValueError, TypeError):
+                continue
+        if rows:
+            schedules[viewer] = [rows[key] for key in sorted(rows)]
+    return schedules
+
+
 def refresh_schedule(feed_ids, now, include_regional=False):
     schedules = {}
     try:
@@ -2334,6 +2404,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     except (OSError, ValueError, ElementTree.ParseError):
         pass
     if include_regional:
+        schedules.update(central_vermont_schedule(feed_ids, now))
         schedules.update(beverly_hills_schedule(feed_ids, now))
         schedules.update(thirty_a_schedule(feed_ids, now))
         schedules.update(toon_time_schedule(feed_ids, now))
