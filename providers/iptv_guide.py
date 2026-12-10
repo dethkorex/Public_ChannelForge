@@ -897,6 +897,51 @@ def tvokids_schedule(feed_ids, now):
     return {viewer: programmes} if programmes else {}
 
 
+def accessvision_schedule(feed_ids, now):
+    channels = ((1, "AccessVisionChannel16.us@SD", "613"),
+                (2, "AccessVisionChannel17.us@SD", "614"))
+    local = ZoneInfo("America/Detroit")
+    first = (now - timedelta(hours=1)).astimezone(local).date()
+    last = (now + timedelta(hours=24)).astimezone(local).date()
+    schedules = {}
+    for number, feed, stream_id in channels:
+        viewer = feed_ids.get(feed)
+        if not viewer:
+            continue
+        rows = {}
+        for offset in range((last - first).days + 1):
+            day = first + timedelta(days=offset)
+            selected = datetime.combine(day, datetime.min.time(), tzinfo=local)
+            request = Request("https://accessvision.tv/api/rss-page-widgets/151/fetch-with-options",
+                data=json.dumps({"channel_id": number, "date": selected.isoformat()}).encode(),
+                headers={"Content-Type": "application/json", "Accept": "application/json",
+                         "Referer": "https://accessvision.tv/program-schedule"})
+            try:
+                data = json.loads(fetch_bounded(request, MAX_XML))
+            except (OSError, ValueError):
+                continue
+            if not isinstance(data, list):
+                continue
+            for event in data:
+                if event.get("stream_url") != f"https://videoplayer.telvue.com/player/nLAw9JV5_hXZrsKc9WFG0XWqFD8TOSoq/stream/{stream_id}":
+                    continue
+                try:
+                    start = datetime.fromisoformat(event["start_datetime"])
+                    stop = datetime.fromisoformat(event["end_datetime"])
+                    title = event["program"].strip()[:180]
+                except (KeyError, TypeError, ValueError, AttributeError):
+                    continue
+                if start.utcoffset() is None or stop.utcoffset() is None:
+                    continue
+                if title and start < stop and stop > now - timedelta(hours=1) and start < now + timedelta(hours=24):
+                    key = int(start.timestamp()) * 1000
+                    rows[key] = {"title": title, "start_epoch_ms": key,
+                                 "stop_epoch_ms": int(stop.timestamp()) * 1000}
+        if rows:
+            schedules[viewer] = [rows[key] for key in sorted(rows)]
+    return schedules
+
+
 def llbn_word_schedule(feed_ids, now):
     viewer = feed_ids.get("LLBNHisWord.us@SD")
     if not viewer:
@@ -1822,6 +1867,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(smart_lifestyle_schedule(feed_ids, now))
         schedules.update(zee_english_news_schedule(feed_ids, now))
         schedules.update(llbn_word_schedule(feed_ids, now))
+        schedules.update(accessvision_schedule(feed_ids, now))
         schedules.update(outdoor_america_schedule(feed_ids, now))
         schedules.update(bek_schedule(feed_ids, now))
         schedules.update(mpt_create_schedule(feed_ids, now))
