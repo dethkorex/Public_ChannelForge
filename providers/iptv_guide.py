@@ -2355,11 +2355,20 @@ def telvue_day_rows(html, day, now):
                         and other["start_epoch_ms"] < row["stop_epoch_ms"] for other in rows)]
 
 
-def central_vermont_schedule(feed_ids, now):
+def telvue_station_schedules(feed_ids, now):
     schedules = {}
     day = now.astimezone(ZoneInfo("America/New_York")).date()
-    for site, number in ((1, 192), (2, 194)):
-        viewer = feed_ids.get(f"CVTVChannel{number}.us@SD")
+    stations = (
+        ("https://barre-vt.telvuera.com", 1, "CVTVChannel192.us@SD", "Channel 192",
+         "https://barre-vt.telvuera.com/external_schedule/simple_day_schedule?id=1"),
+        ("https://barre-vt.telvuera.com", 2, "CVTVChannel194.us@SD", "Channel 194",
+         "https://barre-vt.telvuera.com/external_schedule/simple_day_schedule?id=2"),
+        # The village's HTTPS schedule link redirects to this public legacy guide.
+        ("http://whoh-tv.info", 1, "WHOHTV.us@SD", "WHoH-TV",
+         "https://www.hohny.gov/195/Current-TV-Schedule"),
+    )
+    for host, site, feed, label, current_url in stations:
+        viewer = feed_ids.get(feed)
         if not viewer:
             continue
         rows = {}
@@ -2367,11 +2376,11 @@ def central_vermont_schedule(feed_ids, now):
             target = day + timedelta(days=offset)
             try:
                 if offset == 0:
-                    html = fetch_bounded(f"https://barre-vt.telvuera.com/external_schedule/simple_day_schedule?id={site}", MAX_XML).decode("utf-8")
-                    if f"Channel {number}" not in html:
+                    html = fetch_bounded(current_url, MAX_XML).decode("utf-8")
+                    if label not in html:
                         continue
                 else:
-                    url = (f"https://barre-vt.telvuera.com/external_schedule/select_calendar_view_day/{site}"
+                    url = (f"{host}/external_schedule/select_calendar_view_day/{site}"
                            f"?day={target.day}&month={target.month}&year={target.year}")
                     text = fetch_bounded(Request(url, headers={"Accept": "text/javascript", "X-Requested-With": "XMLHttpRequest"}), MAX_XML).decode("utf-8")
                     # Decode response strings as data; never execute the returned JavaScript.
@@ -2404,7 +2413,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     except (OSError, ValueError, ElementTree.ParseError):
         pass
     if include_regional:
-        schedules.update(central_vermont_schedule(feed_ids, now))
+        schedules.update(telvue_station_schedules(feed_ids, now))
         schedules.update(beverly_hills_schedule(feed_ids, now))
         schedules.update(thirty_a_schedule(feed_ids, now))
         schedules.update(toon_time_schedule(feed_ids, now))
