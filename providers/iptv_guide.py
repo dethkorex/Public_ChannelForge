@@ -1821,6 +1821,50 @@ def epgpw_us_schedule(feed_ids, now):
     return schedules
 
 
+def ace_country_schedule(feed_ids, now):
+    viewer = feed_ids.get("ACECountryRadio.us@KPVMLD")
+    if not viewer:
+        return {}
+    try:
+        page = fetch_bounded("https://acecountryradio.com/schedule", MAX_XML).decode("utf-8")
+    except (OSError, ValueError):
+        return {}
+    zone = ZoneInfo("America/Los_Angeles")
+    names = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+    week = {}
+    for day, table in re.findall(r'<h6\b[^>]*>\s*(\w+)\s*</h6>\s*<table\b[^>]*>(.*?)</table>', page, re.S):
+        if day not in names:
+            continue
+        entries = []
+        for row in re.findall(r'<tr\b[^>]*>(.*?)</tr>', table, re.S):
+            cells = re.findall(r'<td\b[^>]*>(.*?)</td>', row, re.S)
+            if len(cells) < 2:
+                continue
+            clean = lambda text: unescape(re.sub(r'<[^>]+>', '', text)).strip()
+            times = re.fullmatch(r'(\d{1,2}:\d{2}[ap]m)\s*-\s*(\d{1,2}:\d{2}[ap]m)', clean(cells[0]))
+            if not times:
+                continue
+            first, last = [datetime.strptime(value.upper(), "%I:%M%p").time() for value in times.groups()]
+            start, stop = first.hour * 60 + first.minute, last.hour * 60 + last.minute
+            if stop == 0:
+                stop = 1440
+            title = clean(cells[1])[:180]
+            if title and start < stop:
+                entries.append((start, stop, title))
+        week[names.index(day)] = [row for row in entries if not any(
+            row != other and row[0] < other[1] and other[0] < row[1] for other in entries)]
+    rows = []
+    for offset in (0, 1):
+        day = now.astimezone(zone).date() + timedelta(days=offset)
+        midnight = datetime.combine(day, datetime.min.time(), tzinfo=zone)
+        for first, last, title in sorted(week.get(day.weekday(), [])):
+            start, stop = midnight + timedelta(minutes=first), midnight + timedelta(minutes=last)
+            if stop > now and start < now + timedelta(hours=24):
+                rows.append({"title": title, "start_epoch_ms": int(start.timestamp()) * 1000,
+                             "stop_epoch_ms": int(stop.timestamp()) * 1000})
+    return {viewer: rows} if rows else {}
+
+
 def pbc_tv_schedule(feed_ids, now):
     """Use only fixed slots in the visually verified monthly broadcaster grid."""
     viewer = feed_ids.get("PBCTVChannel20.us@SD")
@@ -1938,6 +1982,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     except (OSError, ValueError, ElementTree.ParseError):
         pass
     if include_regional:
+        schedules.update(ace_country_schedule(feed_ids, now))
         schedules.update(pbc_tv_schedule(feed_ids, now))
         schedules.update(talksport_schedule(feed_ids, now))
         schedules.update(cp24_schedule(feed_ids, now))
