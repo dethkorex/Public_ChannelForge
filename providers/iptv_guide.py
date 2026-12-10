@@ -1820,6 +1820,37 @@ def epgpw_us_schedule(feed_ids, now):
     return schedules
 
 
+def talksport_schedule(feed_ids, now):
+    viewer = feed_ids.get("talkSPORT.uk@SD")
+    if not viewer:
+        return {}
+    rows = {}
+    midnight = now.astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    for offset in (0, 1):
+        stamp = int((midnight + timedelta(days=offset)).timestamp())
+        try:
+            request = Request(f"https://www.freeview.co.uk/api/tv-guide?nid=64257&start={stamp}",
+                              headers={"User-Agent": "Mozilla/5.0"})
+            payload = json.loads(fetch_bounded(request, 4 * MAX_XML))
+            for channel in payload["data"]["programs"]:
+                if channel.get("service_id") != "22592" or channel.get("title") != "talkSPORT":
+                    continue
+                for event in channel.get("events", []):
+                    duration = re.fullmatch(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", event.get("duration", ""))
+                    if not duration:
+                        continue
+                    seconds = sum(int(value or 0) * unit for value, unit in zip(duration.groups(), (3600, 60, 1)))
+                    start = datetime.fromisoformat(event["start_time"])
+                    title = event["main_title"].strip()[:180]
+                    stop = start + timedelta(seconds=seconds)
+                    if title and start.tzinfo and 0 < seconds <= 86400 and stop > now and start < now + timedelta(hours=24):
+                        key = int(start.timestamp()) * 1000
+                        rows[key] = {"title": title, "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp()) * 1000}
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return {viewer: [rows[key] for key in sorted(rows)]} if rows else {}
+
+
 def cp24_schedule(feed_ids, now):
     """Read dated CP24 listings with explicit durations and source timezone."""
     return passport_schedule(feed_ids, now, "CP24.ca@SD", "cp24-cablepulse-24/321", "CP24", "America/Toronto")
@@ -1876,6 +1907,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     except (OSError, ValueError, ElementTree.ParseError):
         pass
     if include_regional:
+        schedules.update(talksport_schedule(feed_ids, now))
         schedules.update(cp24_schedule(feed_ids, now))
         schedules.update(passport_schedule(feed_ids, now, "ESTV.us@SD", "estv-hd/18805", "ES.TV", "America/New_York"))
         schedules.update(passport_schedule(feed_ids, now, "OnTV4U.us@SD", "ontv4u/13142", "ONTV4U", "America/New_York"))
