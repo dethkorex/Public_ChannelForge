@@ -1818,6 +1818,38 @@ def epgpw_us_schedule(feed_ids, now):
     return schedules
 
 
+def cp24_schedule(feed_ids, now):
+    """Read dated CP24 listings with explicit durations and source timezone."""
+    viewer = feed_ids.get("CP24.ca@SD")
+    if not viewer:
+        return {}
+    rows = {}
+    for offset in (0, 1):
+        day = now.astimezone(ZoneInfo("America/Toronto")).date() + timedelta(days=offset)
+        url = f"https://www.tvpassport.com/tv-listings/stations/cp24-cablepulse-24/321/{day}"
+        try:
+            page = fetch_bounded(Request(url, headers={"User-Agent": "Mozilla/5.0"}), MAX_XML).decode("utf-8")
+            selector = re.search(r'<select\b[^>]*id="timezone_selector"[^>]*>(.*?)</select>', page, re.S)
+            selected = re.search(r'<option\s+value="([^"]+)"[^>]*\bselected\b', selector[1]) if selector else None
+            if not selected:
+                continue
+            zone = ZoneInfo(selected[1])
+            for tag in re.findall(r'<div\b[^>]*\bdata-listDateTime="[^>]+>', page):
+                attrs = dict(re.findall(r'([\w-]+)="([^"]*)"', tag))
+                if attrs.get("data-callsign") != "CP24":
+                    continue
+                start = datetime.strptime(attrs["data-listDateTime"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=zone)
+                duration = int(attrs["data-duration"])
+                title = unescape(attrs.get("data-showName", "")).strip()[:180]
+                stop = start + timedelta(minutes=duration)
+                if title and 0 < duration <= 1440 and stop > now and start < now + timedelta(hours=24):
+                    key = int(start.timestamp()) * 1000
+                    rows[key] = {"title": title, "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp()) * 1000}
+        except (OSError, ValueError, KeyError):
+            continue
+    return {viewer: [rows[key] for key in sorted(rows)]} if rows else {}
+
+
 def refresh_schedule(feed_ids, now, include_regional=False):
     schedules = {}
     try:
@@ -1837,6 +1869,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     except (OSError, ValueError, ElementTree.ParseError):
         pass
     if include_regional:
+        schedules.update(cp24_schedule(feed_ids, now))
         schedules.update(stingray_canada_schedule(feed_ids, now))
         schedules.update(bbc_south_asia_schedule(feed_ids, now))
         schedules.update(trt_world_schedule(feed_ids, now))
