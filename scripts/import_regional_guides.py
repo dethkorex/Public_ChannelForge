@@ -27,6 +27,9 @@ REGIONAL_ALIASES = {
         "REPUBLICTV.in": "RepublicTV.in@SD",
     },
     "us": {
+        "AAndECrime360.us": "Crime360.us@SD",
+        "MADEHomeMadeNation.us": "HomeMadeNation.us@SD",
+        "YTAYoutooAmerica.us": "YTATV.us@SD",
         "ACETV.us": "AceTV.us@KCKSLD",
         "AWEPlus.us": "AWEPlus.us@KPVMLD",
         "Cornerstone.us": "CornerstoneTV.us@SD",
