@@ -47,6 +47,54 @@ PLEX_US_ALIASES = {
     "6a1610bebdf296985fd95603-64f0d3ddc2bc9b9001d46ea4": "ReelzFamousInfamous.us@HD",
 }
 SAMSUNG_US_ALIASES = {"USBC44000226R": "bonappetit.us@SD"}
+# Exact Pluto stream IDs, including feeds missing an upstream XMLTV alias.
+PLUTO_FEED_ALIASES = {
+    "PlutoTV/us#6452c814939a590008567a3b": "90sKids.us@SD",
+    "PlutoTV/us#5ebc8688f3697d00072f7cf8": "BellatorMMA.us@SD",
+    "PlutoTV/us#5e9f2c05172a0f0007db4786": "CBSSportsHQ.us@SD",
+    "PlutoTV/ca#62bdb7f0db2eb30007376d4d": "Cheers.us@CA",
+    "PlutoTV/us#61f33318210549000806a530": "ClassicMovieWesterns.us@SD",
+    "PlutoTV/us#5efbd29e4aa26700076c0d06": "CSI.us@SD",
+    "PlutoTV/us#62f54c11b3af68000702c304": "CSIMiami.us@SD",
+    "PlutoTV/us#62f54c6439183b000769fb8f": "CSINY.us@SD",
+    "PlutoTV/ca#62bdaf3470f09a000714a2f6": "Degrassi.us@US",
+    "PlutoTV/ca#62e951258a26d40007b3034c": "DoraTV.us@CA",
+    "PlutoTV/us#56171fafada51f8004c4b40f": "ForeverKids.us@SD",
+    "PlutoTV/ca#62f4f90e39183b000769f12b": "Frasier.us@CA",
+    "PlutoTV/ca#677f927554f43dad4b3258aa": "GarfieldandFriends.us@US",
+    "PlutoTV/us#60f75771dfc72a00071fd0e0": "Gunsmoke.us@SD",
+    "PlutoTV/us#5f7794162a4559000781fc12": "HappyDays.us@SD",
+    "PlutoTV/us#6450209d939a5900084dba1d": "iCarly.us@SD",
+    "PlutoTV/us#5db0ad56edc89300090d2ebb": "KidsMovieClub.us@SD",
+    "PlutoTV/us#60fb01a24795a6000762fe83": "LEGOKidsTV.us@SD",
+    "PlutoTV/us#5e66968a70f34c0007d050be": "MLB.us@SD",
+    "PlutoTV/us#5ca672f515a62078d2ec0ad2": "MTVPlutoTV.us@US",
+    "PlutoTV/us#5ced7d5df64be98e07ed47b6": "NFLChannel.us@SD",
+    "PlutoTV/us#5ca6748a37b88b269472dad9": "NickJrPlutoTV.us@US",
+    "PlutoTV/us#5ca673e0d0bd6c2689c94ce3": "NickelodeonPlutoTV.us@SD",
+    "PlutoTV/us#5cb0cae7a461406ffe3f5213": "ParamountMovieChannel.us@SD",
+    "PlutoTV/ca#62ea3c2e4823db00072788ed": "PlutoTVActionMovies.us@CA",
+    "PlutoTV/ca#62ea3d24b8e02600071fa296": "PlutoTVComedyMovies.us@CA",
+    "PlutoTV/us#6036e7c385749f00075dbd3b": "PlutoTVGameShows.us@SD",
+    "PlutoTV/us#5a4d35dfa5c02e717a234f86": "PlutoTVHistory.us@US",
+    "PlutoTV/us#569546031a619b8f07ce6e25": "PlutoTVHorror.us@US",
+    "PlutoTV/us#5bb3fea0f711fd76340eebff": "PlutoTVMilitary.us@SD",
+    "PlutoTV/us#5ba3fb9c4b078e0f37ad34e8": "PlutoTVSpotlight.us@SD",
+    "PlutoTV/us#5b4e94282d4ec87bdcbb87cd": "PlutoTVWesterns.us@US",
+    "PlutoTV/us#5f21ea08007a49000762d349": "SmithsonianChannelSelects.us@SD",
+    "PlutoTV/us#5efbd39f8c4ce900075d7698": "StarTrek.us@US",
+    "PlutoTV/us#65c69bbfd77d450008c7ffee": "StarTrekDeepSpaceNine.us@SD",
+    "PlutoTV/us#695c32e61ca20bb8ca802eb9": "StarTrekTheNextGeneration.us@SD",
+    "PlutoTV/us#634dacf51d90320007fcd5fa": "StarTrekVoyager.us@SD",
+    "PlutoTV/us#5d81607ab737153ea3c1c80e": "TheAddamsFamily.us@SD",
+    "PlutoTV/us#60f75178e7f8aa0007e9c259": "TheAndyGriffithShow.us@SD",
+    "PlutoTV/ca#6565fefdc917a50008485cc6": "TheBeverlyHillbillies.us@CA",
+    "PlutoTV/us#643f035d5a0cd50008361534": "ThePriceIsRight.us@HD",
+    "PlutoTV/ca#64c220e15dc1660008a79c96": "ThePriceIsRightTheBarkerEra.us@SD",
+    "PlutoTV/us#5ef3977e5d773400077de284": "ThreesCompany.us@SD",
+    "PlutoTV/us#5d0c16d686454ead733d08f8": "TotallyTurtles.us@US",
+    "PlutoTV/us#5d14fc31252d35decbc4080b": "YoMTV.us@SD"
+}
 _lock = Lock()
 _checked = float("-inf")
 _programs = {}
@@ -148,6 +196,11 @@ def additional_schedules(feed_ids, now):
             if market not in ("all", "epg", "gb" if country == "uk" else country):
                 continue
             candidates.setdefault(path, {})[remote_id] = viewer
+
+    for source, feed in PLUTO_FEED_ALIASES.items():
+        if feed in feed_ids:
+            path, guide_id = source.split("#", 1)
+            candidates.setdefault(path, {})[guide_id] = feed_ids[feed]
 
     for guide_id, feed in PLEX_US_ALIASES.items():
         if feed in feed_ids:
