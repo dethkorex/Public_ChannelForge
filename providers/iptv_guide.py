@@ -1833,7 +1833,8 @@ def fox_radio_schedule(feed_ids, now):
     pattern = r'radioArray\[(\d)\]\[\d+\]\s*=\s*new schedule\((\d+),(\d+),"((?:[^"\\]|\\.)*)"'
     for weekday, first, last, encoded in re.findall(pattern, page):
         try:
-            title = unescape(re.sub(r'<[^>]+>', '', json.loads('"' + encoded + '"'))).strip()[:180]
+            headline = re.split(r'<br\s*/?>', json.loads('"' + encoded + '"'), flags=re.I)[0]
+            title = unescape(re.sub(r'<[^>]+>', '', headline)).strip()[:180]
             first, last = int(first), int(last)
             start = (first // 100) * 60 + first % 100
             stop = (last // 100) * 60 + last % 100
