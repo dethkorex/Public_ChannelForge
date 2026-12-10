@@ -576,9 +576,44 @@ CABLECAST_GUIDES = {
 
 def cablecast_schedule(feed_ids, now):
     schedules = {}
+    schedules.update(scvtv_schedule(feed_ids, now))
     for host, sites in CABLECAST_GUIDES.items():
         schedules.update(cablecast_site_schedules(host, sites, feed_ids, now))
     return schedules
+
+
+def scvtv_schedule(feed_ids, now):
+    viewer = feed_ids.get("SCVTV.us@SD")
+    if not viewer:
+        return {}
+    day = now.astimezone(ZoneInfo("America/Los_Angeles")).date()
+    rows = {}
+    for offset in (0, 1):
+        date = day + timedelta(days=offset)
+        url = ("https://frontdoor.scvtv.com/cablecastapi/publicsitedata/schedule"
+               f"?site=1&currentDay={date.isoformat()}")
+        try:
+            items = json.loads(fetch_bounded(url, 2 * MAX_XML))["scheduleItems"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if not isinstance(items, list):
+            continue
+        for item in items:
+            if not isinstance(item, dict) or item.get("siteId") != 1 or item.get("channelId") != 1 or item.get("deleted"):
+                continue
+            try:
+                start = datetime.fromisoformat(item["runDateTime"])
+                stop = datetime.fromisoformat(item["endDateTime"])
+                title = item["title"].strip()[:180]
+            except (KeyError, TypeError, ValueError, AttributeError):
+                continue
+            if not title or not start.tzinfo or not stop.tzinfo:
+                continue
+            if not (start < stop and start < now + timedelta(hours=13) and stop > now - timedelta(hours=1)):
+                continue
+            key = int(start.timestamp() * 1000)
+            rows[key] = {"title": title, "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp() * 1000)}
+    return {viewer: [rows[key] for key in sorted(rows)[:240]]} if rows else {}
 
 
 def cablecast_site_schedules(host, sites, feed_ids, now):
