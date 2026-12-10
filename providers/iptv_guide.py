@@ -157,6 +157,9 @@ def additional_schedules(feed_ids, now):
             candidates.setdefault("SamsungTVPlus/us", {})[guide_id] = feed_ids[feed]
     if "TalkTV.uk@SD" in feed_ids:
         candidates.setdefault("SamsungTVPlus/gb", {})["GB1200006IV"] = feed_ids["TalkTV.uk@SD"]
+    # This US-owned channel's catalog variant explicitly identifies its UK feed.
+    if "SoReal.us@UK" in feed_ids:
+        candidates.setdefault("SamsungTVPlus/gb", {})["GBBD1100009M9"] = feed_ids["SoReal.us@UK"]
 
     def load(item):
         path, matches = item
