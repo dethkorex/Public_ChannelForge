@@ -2184,6 +2184,63 @@ def passport_schedule(feed_ids, now, feed, station, callsign, local_zone):
     return {viewer: [rows[key] for key in sorted(rows)]} if rows else {}
 
 
+def thirty_a_schedule(feed_ids, now):
+    """Read the daily calendar still embedded in the broadcaster's schedule page."""
+    viewer = feed_ids.get("30ATelevisionChannel.us@SD")
+    if not viewer:
+        return {}
+    calendar = "aG9qZ2xxZDI0bmRjbTZraGJ2c2VnMHVuYThAZ3JvdXAuY2FsZW5kYXIuZ29vZ2xlLmNvbQ"
+    address = ("https://calendar.google.com/calendar/ical/"
+               "hojglqd24ndcm6khbvseg0una8%40group.calendar.google.com/public/basic.ics")
+    try:
+        page = fetch_bounded("https://30a-tv.com/schedule/", 512 * 1024).decode("utf-8")
+        if calendar not in page:
+            return {}
+        text = fetch_bounded(address, 256 * 1024).decode("utf-8-sig")
+        text = re.sub(r"\r?\n[ \t]", "", text)
+        zone = ZoneInfo("America/Chicago")
+        day = now.astimezone(zone).date()
+        slots = []
+        for block in text.split("BEGIN:VEVENT")[1:]:
+            fields = {}
+            for line in block.split("END:VEVENT", 1)[0].splitlines():
+                key, separator, value = line.partition(":")
+                if separator:
+                    fields[key] = value
+            if (fields.get("STATUS") != "CONFIRMED" or "RECURRENCE-ID" in " ".join(fields)
+                    or any(key.startswith("EXDATE") for key in fields)):
+                continue
+            rule = dict(part.split("=", 1) for part in fields.get("RRULE", "").split(";") if "=" in part)
+            if rule.get("FREQ") != "DAILY" or set(rule) - {"FREQ", "UNTIL"}:
+                continue
+            start = datetime.strptime(fields["DTSTART;TZID=America/Chicago"], "%Y%m%dT%H%M%S")
+            stop = datetime.strptime(fields["DTEND;TZID=America/Chicago"], "%Y%m%dT%H%M%S")
+            duration = stop - start
+            if not timedelta(0) < duration <= timedelta(hours=6):
+                continue
+            until = datetime.strptime(rule["UNTIL"], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc) if rule.get("UNTIL") else None
+            title = fields.get("SUMMARY", "").replace(r"\,", ",").replace(r"\;", ";").strip()
+            if not title:
+                continue
+            for offset in (-1, 0, 1):
+                local = datetime.combine(day + timedelta(days=offset), start.time(), zone)
+                if local.date() < start.date() or until is not None and local > until:
+                    continue
+                end = datetime.combine(local.date() + (stop.date() - start.date()), stop.time(), zone)
+                begin_utc, end_utc = local.astimezone(timezone.utc), end.astimezone(timezone.utc)
+                if end_utc <= now - timedelta(hours=1) or begin_utc >= now + timedelta(hours=24):
+                    continue
+                slots.append({"title": title[:180], "start_epoch_ms": int(begin_utc.timestamp()) * 1000,
+                              "stop_epoch_ms": int(end_utc.timestamp()) * 1000})
+        # Conflicting calendar entries are omitted rather than choosing a guess.
+        slots = [row for row in slots if not any(
+            other is not row and row["start_epoch_ms"] < other["stop_epoch_ms"]
+            and other["start_epoch_ms"] < row["stop_epoch_ms"] for other in slots)]
+        return {viewer: sorted(slots, key=lambda row: row["start_epoch_ms"])} if slots else {}
+    except (OSError, ValueError, KeyError, UnicodeError):
+        return {}
+
+
 def refresh_schedule(feed_ids, now, include_regional=False):
     schedules = {}
     try:
@@ -2203,6 +2260,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     except (OSError, ValueError, ElementTree.ParseError):
         pass
     if include_regional:
+        schedules.update(thirty_a_schedule(feed_ids, now))
         schedules.update(toon_time_schedule(feed_ids, now))
         for station in (
             ("Movies.us@KPVMLD", "1992041053", "kpvm-movies", "KPVM Movies!", "America/Los_Angeles"),
