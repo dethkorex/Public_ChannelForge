@@ -2640,6 +2640,81 @@ def telvue_station_schedules(feed_ids, now):
     return schedules
 
 
+PLEX_PUBLIC_GUIDES = {
+    "ACLCornholeTV.us@SD": "63504925a97bd70eaef54f01",
+    "CampSpoopy.us@SD": "6164a963766ab4f9f57e81b1",
+    "Getfactual.us@UK": "6699937717c9985deeb74e39",
+    "SparkTVLightLove.us@SD": "614a11bfa6f839154ee3306d",
+    "TheGrioTV.us@SD": "5fe27da18cdd46002d85efed",
+    "CookingPanda.us@SD": "5f07e9fdf313eb0041bbecda",
+    "KNXVTV611.us@HD": "6577ab54f8a8e7d24bc86ed3",
+}
+
+
+def plex_public_schedule(feed_ids, now):
+    """Read exact public English feed schedules without any Studio credentials."""
+    begin = int((now - timedelta(hours=1)).timestamp() * 1000)
+    end = int((now + timedelta(hours=13)).timestamp() * 1000)
+    dates = {now.strftime("%Y-%m-%d"), (now + timedelta(hours=13)).strftime("%Y-%m-%d")}
+    tasks = [(feed_ids[feed], grid, day) for feed, grid in PLEX_PUBLIC_GUIDES.items()
+             if feed in feed_ids for day in sorted(dates)]
+
+    def load(task):
+        viewer, grid, day = task
+        request = Request("https://epg.provider.plex.tv/grid?" + urlencode({
+            "channelGridKey": grid, "date": day,
+        }), headers={"x-plex-provider-version": "7.2", "Accept": "application/json"})
+        rows = []
+        try:
+            payload = json.loads(fetch_bounded(request, 2 * MAX_XML))
+            metadata = payload.get("MediaContainer", {}).get("Metadata", [])
+            if not isinstance(metadata, list):
+                return viewer, rows
+            for item in metadata:
+                if not isinstance(item, dict):
+                    continue
+                title = item.get("grandparentTitle") or item.get("title")
+                if not isinstance(title, str) or not title.strip():
+                    continue
+                episode = item.get("title")
+                if isinstance(episode, str) and episode != title:
+                    title += " · " + episode
+                media_rows = item.get("Media", [])
+                if not isinstance(media_rows, list):
+                    continue
+                for media in media_rows:
+                    if not isinstance(media, dict):
+                        continue
+                    start, stop = media.get("beginsAt"), media.get("endsAt")
+                    if type(start) not in (int, float) or type(stop) not in (int, float):
+                        continue
+                    start, stop = int(start * 1000), int(stop * 1000)
+                    if not (0 < stop - start <= 12 * 3600000 and stop > begin and start < end):
+                        continue
+                    rows.append({"title": title.strip()[:180], "start_epoch_ms": start, "stop_epoch_ms": stop})
+        except (OSError, ValueError, TypeError, AttributeError, OverflowError):
+            pass
+        return viewer, rows
+
+    schedules = {}
+    with ThreadPoolExecutor(max_workers=3) as workers:
+        for viewer, rows in workers.map(load, tasks):
+            schedules.setdefault(viewer, []).extend(rows)
+    for viewer in list(schedules):
+        unique = {(row["start_epoch_ms"], row["stop_epoch_ms"], row["title"]): row for row in schedules[viewer]}
+        merged = []
+        for key in sorted(unique):
+            row = unique[key]
+            if merged and merged[-1]["title"] == row["title"] and merged[-1]["stop_epoch_ms"] == row["start_epoch_ms"]:
+                merged[-1]["stop_epoch_ms"] = row["stop_epoch_ms"]
+            else:
+                merged.append(row.copy())
+        schedules[viewer] = merged
+        if not schedules[viewer]:
+            del schedules[viewer]
+    return schedules
+
+
 def refresh_schedule(feed_ids, now, include_regional=False):
     schedules = {}
     try:
@@ -2739,6 +2814,9 @@ def refresh_schedule(feed_ids, now, include_regional=False):
                                                           for row in schedules.get(viewer, []))}, now))
         schedules.update(xumo_schedule({key: viewer for key, viewer in feed_ids.items()
                                         if not any(row.get("stop_epoch_ms", 0) > now.timestamp() * 1000
+                                                          for row in schedules.get(viewer, []))}, now))
+        schedules.update(plex_public_schedule({key: viewer for key, viewer in feed_ids.items()
+                                               if not any(row.get("stop_epoch_ms", 0) > now.timestamp() * 1000
                                                           for row in schedules.get(viewer, []))}, now))
     return schedules
 
