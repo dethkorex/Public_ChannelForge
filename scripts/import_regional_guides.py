@@ -59,6 +59,7 @@ REGIONAL_ALIASES = {
 BAD_TITLES = {"channel no longer available", "no programming information", "off air", "to be announced"}
 READ_SIZE = 128 * 1024
 MAX_XML_SIZE = 256 * 1024 * 1024
+MAX_US_XML_SIZE = 512 * 1024 * 1024
 
 
 def station_ids(mapping, country):
@@ -85,7 +86,7 @@ def programme(element, first, last):
             "stop_epoch_ms": int(stop.timestamp()) * 1000}
 
 
-def parse_schedule(stream, ids, now):
+def parse_schedule(stream, ids, now, *, max_xml_size=MAX_XML_SIZE):
     parser = ElementTree.XMLPullParser(("start", "end"))
     first, last = now - timedelta(hours=1), now + timedelta(hours=36)
     root = None
@@ -99,7 +100,7 @@ def parse_schedule(stream, ids, now):
     chunk = prolog
     while chunk:
         size += len(chunk)
-        if size > MAX_XML_SIZE:
+        if size > max_xml_size:
             raise ValueError("Regional guide exceeds the download budget")
         parser.feed(chunk)
         for event, element in parser.read_events():
@@ -132,7 +133,8 @@ def collect(mapping, now):
         address = f"https://www.open-epg.com/files/{COUNTRIES[country]}.xml.gz"
         try:
             with urlopen(address, timeout=18) as response, gzip.GzipFile(fileobj=response) as stream:
-                return parse_schedule(stream, matches, now)
+                return parse_schedule(stream, matches, now,
+                    max_xml_size=MAX_US_XML_SIZE if country == "us" else MAX_XML_SIZE)
         except (OSError, EOFError, ValueError, ElementTree.ParseError) as error:
             print(f"Regional guide for {country} unavailable ({type(error).__name__}).")
             return {}
