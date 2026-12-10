@@ -19,6 +19,17 @@
     "HiDost.in": "non-English or multilingual programming despite upstream English tag",
     "InooroTV.ke": "non-English or multilingual programming despite upstream English tag",
     "MBCFM.ae": "non-English or multilingual programming despite upstream English tag",
-    "MegaTV.us": "non-English or multilingual programming despite upstream English tag"
-  }
+    "MegaTV.us": "non-English or multilingual programming despite upstream English tag",
+    "FILMBOXPlusFestival.pl": "Polish-language guide",
+    "TOPBarca.pl": "Spanish-language guide",
+    "HisGloryTV.us": "religious programming",
+    "ScientologyNetwork.us": "religious programming",
+    "WATCDT572.us": "religious programming",
+    "ATXN3.us": "Spanish-language government channel"
+  },
+  "allowed_countries": [
+    "CA",
+    "US",
+    "UK"
+  ]
 }

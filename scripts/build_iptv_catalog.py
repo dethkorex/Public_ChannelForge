@@ -106,6 +106,7 @@ def eligible_stations(policy):
     blocked_categories = set(policy["excluded_categories"])
     blocked = set(policy["excluded_stations"]) | ENGLISH_METADATA_EXCLUSIONS
     allowed = {row["id"] for row in metadata["channels"] if row["id"] not in blocked
+               and row.get("country") in policy["allowed_countries"]
                and not blocked_categories.intersection(row.get("categories", []))}
     return {(row["channel"], row["id"]) for row in metadata["feeds"]
             if row["channel"] in allowed and row.get("languages") == policy["require_feed_languages"]}
