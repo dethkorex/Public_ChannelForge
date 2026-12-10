@@ -2735,9 +2735,11 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         for station in TELVUE_GUIDES:
             schedules.update(telvue_schedule(feed_ids, now, *station))
         schedules.update(additional_schedules({key: viewer for key, viewer in feed_ids.items()
-                                               if viewer not in schedules}, now))
+                                               if not any(row.get("stop_epoch_ms", 0) > now.timestamp() * 1000
+                                                          for row in schedules.get(viewer, []))}, now))
         schedules.update(xumo_schedule({key: viewer for key, viewer in feed_ids.items()
-                                        if viewer not in schedules}, now))
+                                        if not any(row.get("stop_epoch_ms", 0) > now.timestamp() * 1000
+                                                          for row in schedules.get(viewer, []))}, now))
     return schedules
 
 
