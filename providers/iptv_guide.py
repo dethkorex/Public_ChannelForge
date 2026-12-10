@@ -497,6 +497,7 @@ CABLECAST_GUIDES = {
     },
     "reflect-temecula.cablecast.tv": {1: "TemeculaTV.us@SD"},
     "reflect-lake-havasu.cablecast.tv": {1: "LakeHavasuCity4.us@SD"},
+    "reflect-champaign.cablecast.tv": {1: "CGTV.us@SD"},
 }
 
 
