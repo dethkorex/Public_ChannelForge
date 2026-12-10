@@ -2836,6 +2836,48 @@ def pluto_public_schedule(feed_ids, now):
         return {viewer: rows for viewer, rows in workers.map(load, tasks) if rows}
 
 
+WHIPLASH_GUIDES = {"Whiplash.us@HD": "whiplash", "WhiplashII.us@SD": "whiplashii",
+                   "WindowTV.us@SD": "windowtv", "Atlas.us@SD": "atlas"}
+
+
+def whiplash_schedule(feed_ids, now):
+    """Official current-program data, without invented future or off-air slots."""
+    matches = [(key, feed_ids[feed]) for feed, key in WHIPLASH_GUIDES.items() if feed in feed_ids]
+    if not matches:
+        return {}
+    try:
+        request = Request("https://whiplash.cc/api/schedule.php", headers={
+            "User-Agent": "Mozilla/5.0", "Referer": "https://whiplash.cc/watch/", "Accept": "application/json"})
+        payload = json.loads(fetch_bounded(request, MAX_XML))
+        if not isinstance(payload, dict):
+            return {}
+    except (OSError, ValueError, TypeError):
+        return {}
+    result = {}
+    for key, viewer in matches:
+        item = payload.get(key)
+        if not isinstance(item, dict):
+            continue
+        try:
+            title = item.get("title")
+            if not isinstance(title, str) or not title.strip() or "off-air" in title.lower():
+                continue
+            start = datetime.fromisoformat(item["start"].replace("Z", "+00:00"))
+            stop = datetime.fromisoformat(item["stop"].replace("Z", "+00:00"))
+            if start.tzinfo is None or stop.tzinfo is None:
+                continue
+            if not (start <= now < stop and timedelta(0) < stop-start <= timedelta(hours=12)):
+                continue
+            subtitle = item.get("sub_title")
+            if isinstance(subtitle, str) and subtitle.strip():
+                title += " / " + subtitle.strip()
+            result[viewer] = [{"title": title.strip()[:180], "start_epoch_ms": int(start.timestamp()*1000),
+                               "stop_epoch_ms": int(stop.timestamp()*1000)}]
+        except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
+            continue
+    return result
+
+
 def refresh_schedule(feed_ids, now, include_regional=False):
     schedules = {}
     try:
@@ -2942,6 +2984,8 @@ def refresh_schedule(feed_ids, now, include_regional=False):
                                                if not any(row.get("stop_epoch_ms", 0) > now.timestamp() * 1000
                                                           for row in schedules.get(viewer, []))}, now))
     if include_regional:
+        schedules.update(whiplash_schedule({key: viewer for key, viewer in feed_ids.items()
+            if not any(row.get("stop_epoch_ms", 0) > now.timestamp()*1000 for row in schedules.get(viewer, []))}, now))
         schedules.update(pluto_public_schedule({key: viewer for key, viewer in feed_ids.items()
                                                if not any(row.get("stop_epoch_ms", 0) > now.timestamp() * 1000
                                                           for row in schedules.get(viewer, []))}, now))
