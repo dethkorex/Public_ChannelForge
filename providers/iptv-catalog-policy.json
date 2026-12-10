@@ -25,7 +25,10 @@
     "HisGloryTV.us": "religious programming",
     "ScientologyNetwork.us": "religious programming",
     "WATCDT572.us": "religious programming",
-    "ATXN3.us": "Spanish-language government channel"
+    "ATXN3.us": "Spanish-language government channel",
+    "WorldHarvestTV.us": "religious programming",
+    "HiYAH.us": "non-English programming with subtitles",
+    "KContentbyCJENM.us": "Korean-language programming with English subtitles"
   },
   "allowed_countries": [
     "CA",
