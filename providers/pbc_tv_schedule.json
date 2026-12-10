@@ -1,0 +1,353 @@
+{
+  "source": "https://discover.pbcgov.org/PDF/Publications/ch20sc.pdf",
+  "sha256": "8b7de3d32abd9fe843e223ac517aa252b6b93592d972c1513d5ea67492c776b9",
+  "month": "2026-12",
+  "timezone": "America/New_York",
+  "coverage": "Fixed published slots only; conditional meeting and fallback blocks deliberately omitted.",
+  "days": {
+    "0": [
+      [
+        0,
+        420,
+        "The Florida Channel"
+      ],
+      [
+        420,
+        480,
+        "Community Bulletin Board"
+      ],
+      [
+        480,
+        510,
+        "PBC Insight"
+      ],
+      [
+        1380,
+        1440,
+        "Community Bulletin Board"
+      ]
+    ],
+    "1": [
+      [
+        0,
+        420,
+        "The Florida Channel"
+      ],
+      [
+        420,
+        480,
+        "Community Bulletin Board"
+      ],
+      [
+        480,
+        510,
+        "NASA: Moon Old & New"
+      ],
+      [
+        510,
+        540,
+        "NASA: Far Out"
+      ],
+      [
+        720,
+        780,
+        "Community Bulletin Board"
+      ],
+      [
+        780,
+        810,
+        "Behind the Star"
+      ],
+      [
+        810,
+        840,
+        "On the Town"
+      ],
+      [
+        840,
+        870,
+        "Wild Palm Beaches"
+      ],
+      [
+        870,
+        900,
+        "Nature of PBC"
+      ],
+      [
+        900,
+        930,
+        "Moveable Bridges PBC"
+      ],
+      [
+        930,
+        960,
+        "PBC Insight"
+      ],
+      [
+        960,
+        990,
+        "Happenings"
+      ],
+      [
+        990,
+        1020,
+        "PBC TV Presents"
+      ],
+      [
+        1020,
+        1080,
+        "Community Bulletin Board"
+      ],
+      [
+        1380,
+        1440,
+        "Community Bulletin Board"
+      ]
+    ],
+    "2": [
+      [
+        0,
+        420,
+        "The Florida Channel"
+      ],
+      [
+        420,
+        480,
+        "Community Bulletin Board"
+      ],
+      [
+        480,
+        510,
+        "Day Tripping PBC"
+      ],
+      [
+        510,
+        540,
+        "Community Impact"
+      ],
+      [
+        720,
+        780,
+        "Community Bulletin Board"
+      ],
+      [
+        1020,
+        1080,
+        "Community Bulletin Board"
+      ],
+      [
+        1380,
+        1440,
+        "Community Bulletin Board"
+      ]
+    ],
+    "3": [
+      [
+        0,
+        420,
+        "The Florida Channel"
+      ],
+      [
+        420,
+        480,
+        "Community Bulletin Board"
+      ],
+      [
+        480,
+        510,
+        "Heritage Bus Tour"
+      ],
+      [
+        510,
+        540,
+        "Special Edition: Bugs"
+      ],
+      [
+        720,
+        780,
+        "Community Bulletin Board"
+      ],
+      [
+        1380,
+        1440,
+        "Community Bulletin Board"
+      ]
+    ],
+    "4": [
+      [
+        0,
+        420,
+        "The Florida Channel"
+      ],
+      [
+        420,
+        480,
+        "Community Bulletin Board"
+      ],
+      [
+        480,
+        510,
+        "Moveable Bridges PBC"
+      ],
+      [
+        510,
+        540,
+        "Special Edition: Vaping"
+      ],
+      [
+        720,
+        780,
+        "Community Bulletin Board"
+      ],
+      [
+        1020,
+        1080,
+        "Community Bulletin Board"
+      ],
+      [
+        1380,
+        1440,
+        "Community Bulletin Board"
+      ]
+    ],
+    "5": [
+      [
+        0,
+        420,
+        "The Florida Channel"
+      ],
+      [
+        420,
+        480,
+        "Community Bulletin Board"
+      ],
+      [
+        480,
+        510,
+        "Nature of PBC"
+      ],
+      [
+        510,
+        540,
+        "Wild Palm Beaches"
+      ],
+      [
+        720,
+        780,
+        "Community Bulletin Board"
+      ],
+      [
+        1380,
+        1440,
+        "Community Bulletin Board"
+      ]
+    ],
+    "6": [
+      [
+        0,
+        420,
+        "The Florida Channel"
+      ],
+      [
+        420,
+        480,
+        "Community Bulletin Board"
+      ],
+      [
+        480,
+        510,
+        "Wild Palm Beaches"
+      ],
+      [
+        510,
+        540,
+        "Nature of PBC"
+      ],
+      [
+        540,
+        570,
+        "Hooked on Palm Beaches"
+      ],
+      [
+        570,
+        600,
+        "On the Town"
+      ],
+      [
+        600,
+        630,
+        "Florida Crossroads"
+      ],
+      [
+        630,
+        660,
+        "Those Who Care"
+      ],
+      [
+        660,
+        690,
+        "Special Edition: Vaping"
+      ],
+      [
+        690,
+        720,
+        "PBC TV Presents"
+      ],
+      [
+        720,
+        780,
+        "Community Bulletin Board"
+      ],
+      [
+        780,
+        810,
+        "County Connection"
+      ],
+      [
+        810,
+        840,
+        "Art of Making Place"
+      ],
+      [
+        840,
+        870,
+        "Happenings"
+      ],
+      [
+        870,
+        900,
+        "Behind the Star"
+      ],
+      [
+        900,
+        930,
+        "NASA: Far Out"
+      ],
+      [
+        930,
+        960,
+        "NASA: Old & New"
+      ],
+      [
+        960,
+        990,
+        "Special Edition: Bugs"
+      ],
+      [
+        990,
+        1020,
+        "Heritage Bus Tour"
+      ],
+      [
+        1020,
+        1380,
+        "Classic Arts Showcase"
+      ],
+      [
+        1380,
+        1440,
+        "Community Bulletin Board"
+      ]
+    ]
+  }
+}

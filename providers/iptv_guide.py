@@ -1820,6 +1820,36 @@ def epgpw_us_schedule(feed_ids, now):
     return schedules
 
 
+def pbc_tv_schedule(feed_ids, now):
+    """Use only fixed slots in the visually verified monthly broadcaster grid."""
+    viewer = feed_ids.get("PBCTVChannel20.us@SD")
+    if not viewer:
+        return {}
+    try:
+        snapshot = json.loads(Path(__file__).with_name("pbc_tv_schedule.json").read_text(encoding="utf-8"))
+        zone = ZoneInfo(snapshot["timezone"])
+        local = now.astimezone(zone)
+        if local.strftime("%Y-%m") != snapshot["month"]:
+            return {}
+        source = fetch_bounded(Request(snapshot["source"], headers={"User-Agent": "Mozilla/5.0"}), 4 * MAX_XML)
+        if sha256(source).hexdigest() != snapshot["sha256"]:
+            return {}
+        rows = []
+        for offset in (0, 1):
+            day = local.date() + timedelta(days=offset)
+            if day.strftime("%Y-%m") != snapshot["month"]:
+                continue
+            midnight = datetime.combine(day, datetime.min.time(), tzinfo=zone)
+            for first, last, title in snapshot["days"][str((day.weekday() + 1) % 7)]:
+                start, stop = midnight + timedelta(minutes=first), midnight + timedelta(minutes=last)
+                if stop > now and start < now + timedelta(hours=24):
+                    rows.append({"title": title, "start_epoch_ms": int(start.timestamp()) * 1000,
+                                 "stop_epoch_ms": int(stop.timestamp()) * 1000})
+        return {viewer: rows} if rows else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
 def talksport_schedule(feed_ids, now):
     viewer = feed_ids.get("talkSPORT.uk@SD")
     if not viewer:
@@ -1907,6 +1937,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     except (OSError, ValueError, ElementTree.ParseError):
         pass
     if include_regional:
+        schedules.update(pbc_tv_schedule(feed_ids, now))
         schedules.update(talksport_schedule(feed_ids, now))
         schedules.update(cp24_schedule(feed_ids, now))
         schedules.update(passport_schedule(feed_ids, now, "ESTV.us@SD", "estv-hd/18805", "ES.TV", "America/New_York"))
