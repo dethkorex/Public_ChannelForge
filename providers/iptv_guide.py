@@ -2267,6 +2267,54 @@ def thirty_a_schedule(feed_ids, now):
         return {}
 
 
+def beverly_hills_schedule(feed_ids, now):
+    """The city's official BHTV10 page embeds this exact TitanTV lineup."""
+    viewer = feed_ids.get("BHTV10.us@SD")
+    if not viewer:
+        return {}
+
+    def load(path):
+        response = json.loads(fetch_bounded("https://titantvguide.com/data/" + path, 2 * MAX_XML))
+        data = response["Json"]
+        return json.loads(data) if isinstance(data, str) else data
+
+    try:
+        lineups = load("lineups/78332")
+        lineup = next(row for row in lineups if row.get("LineupName") == "BHTV"
+                      and row.get("Description") == "City of Beverly Hills Government Channel")
+        identity = lineup["LineupId"]
+        if not re.fullmatch(r"[a-f0-9-]{36}", identity):
+            return {}
+        channels = load(f"channels/78332/{identity}")["Channels"]
+        channel = next(row for row in channels if row.get("CallSign") == "BHTV"
+                       and row.get("MajorChannel") == 10 and row.get("MinorChannel") == 0)
+        index = channel["ChannelIndex"]
+        if type(index) is not int or index <= 0:
+            return {}
+        local_day = now.astimezone(ZoneInfo("America/Los_Angeles")).date()
+        rows = {}
+        for offset in (0, 1):
+            day = local_day + timedelta(days=offset)
+            events = load(f"events/78332/{identity}/{day:%Y%m%d}0000/1440/{index}/1")
+            for station in events.get("Channels", []):
+                if station.get("ChannelIndex") != index:
+                    continue
+                for block in station.get("Days", []):
+                    for event in block.get("Shows", []):
+                        title = next((row["Text"] for row in event.get("Title", []) if row.get("Lang") == "eng"), "")
+                        if not title or not event.get("EventId"):
+                            continue
+                        start, stop = (datetime.fromisoformat(event[key]) for key in ("StartTime", "EndTime"))
+                        if (start.tzinfo is None or stop.tzinfo is None or not start < stop
+                                or stop <= now or start >= now + timedelta(hours=24)):
+                            continue
+                        first, last = int(start.timestamp()) * 1000, int(stop.timestamp()) * 1000
+                        rows[first] = {"title": title.strip()[:180], "start_epoch_ms": first, "stop_epoch_ms": last}
+        return {viewer: [rows[key] for key in sorted(rows)]} if rows else {}
+    except (OSError, ValueError, KeyError, TypeError, StopIteration):
+        return {}
+
+
 def refresh_schedule(feed_ids, now, include_regional=False):
     schedules = {}
     try:
@@ -2286,6 +2334,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     except (OSError, ValueError, ElementTree.ParseError):
         pass
     if include_regional:
+        schedules.update(beverly_hills_schedule(feed_ids, now))
         schedules.update(thirty_a_schedule(feed_ids, now))
         schedules.update(toon_time_schedule(feed_ids, now))
         for station in (
