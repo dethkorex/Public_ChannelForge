@@ -577,21 +577,31 @@ CABLECAST_GUIDES = {
 def cablecast_schedule(feed_ids, now):
     schedules = {}
     schedules.update(scvtv_schedule(feed_ids, now))
+    for host, site, feed in (
+        ("reflect-monroe-public-access.cablecast.tv", 1, "MonroeCommunityMediaPublicAccessChannel.us@SD"),
+        ("reflect-monroe-public-access.cablecast.tv", 2, "MonroeCommunityMediaEducationChannel.us@SD"),
+        ("reflect-monroe-mi-ci.cablecast.tv", 1, "CityofMonroeGovernmentChannel.us@SD"),
+    ):
+        schedules.update(dated_cablecast_schedule(feed_ids, now, host, site, feed, "America/New_York"))
     for host, sites in CABLECAST_GUIDES.items():
         schedules.update(cablecast_site_schedules(host, sites, feed_ids, now))
     return schedules
 
 
 def scvtv_schedule(feed_ids, now):
-    viewer = feed_ids.get("SCVTV.us@SD")
+    return dated_cablecast_schedule(feed_ids, now, "frontdoor.scvtv.com", 1, "SCVTV.us@SD", "America/Los_Angeles")
+
+
+def dated_cablecast_schedule(feed_ids, now, host, site, feed, zone):
+    viewer = feed_ids.get(feed)
     if not viewer:
         return {}
-    day = now.astimezone(ZoneInfo("America/Los_Angeles")).date()
+    day = now.astimezone(ZoneInfo(zone)).date()
     rows = {}
     for offset in (0, 1):
         date = day + timedelta(days=offset)
-        url = ("https://frontdoor.scvtv.com/cablecastapi/publicsitedata/schedule"
-               f"?site=1&currentDay={date.isoformat()}")
+        url = (f"https://{host}/cablecastapi/publicsitedata/schedule"
+               f"?site={site}&currentDay={date.isoformat()}")
         try:
             items = json.loads(fetch_bounded(url, 2 * MAX_XML))["scheduleItems"]
         except (OSError, ValueError, KeyError, TypeError):
@@ -599,7 +609,7 @@ def scvtv_schedule(feed_ids, now):
         if not isinstance(items, list):
             continue
         for item in items:
-            if not isinstance(item, dict) or item.get("siteId") != 1 or item.get("channelId") != 1 or item.get("deleted"):
+            if not isinstance(item, dict) or item.get("siteId") != site or item.get("channelId") != site or item.get("deleted"):
                 continue
             try:
                 start = datetime.fromisoformat(item["runDateTime"])
