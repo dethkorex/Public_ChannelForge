@@ -1821,6 +1821,42 @@ def epgpw_us_schedule(feed_ids, now):
     return schedules
 
 
+def fox_radio_schedule(feed_ids, now):
+    viewer = feed_ids.get("FoxNewsRadio.us@SD")
+    if not viewer:
+        return {}
+    try:
+        page = fetch_bounded("https://premium.foxnewsradio.com/utils/sched/view_js_schedule.php", MAX_XML).decode("utf-8")
+    except (OSError, ValueError):
+        return {}
+    week = {}
+    pattern = r'radioArray\[(\d)\]\[\d+\]\s*=\s*new schedule\((\d+),(\d+),"((?:[^"\\]|\\.)*)"'
+    for weekday, first, last, encoded in re.findall(pattern, page):
+        try:
+            title = unescape(re.sub(r'<[^>]+>', '', json.loads('"' + encoded + '"'))).strip()[:180]
+            first, last = int(first), int(last)
+            start = (first // 100) * 60 + first % 100
+            stop = (last // 100) * 60 + last % 100
+            if title and first % 100 < 60 and last % 100 < 60 and 0 <= start < stop <= 1440:
+                week.setdefault(int(weekday), []).append((start, stop, title))
+        except (ValueError, TypeError):
+            continue
+    zone = ZoneInfo("America/New_York")
+    rows = []
+    for offset in (0, 1):
+        day = now.astimezone(zone).date() + timedelta(days=offset)
+        midnight = datetime.combine(day, datetime.min.time(), tzinfo=zone)
+        entries = sorted(week.get((day.weekday() + 1) % 7, []))
+        for first, last, title in entries:
+            if any(first < b and a < last and (a, b, t) != (first, last, title) for a, b, t in entries):
+                continue
+            start, stop = midnight + timedelta(minutes=first), midnight + timedelta(minutes=last)
+            if stop > now and start < now + timedelta(hours=24):
+                rows.append({"title": title, "start_epoch_ms": int(start.timestamp()) * 1000,
+                             "stop_epoch_ms": int(stop.timestamp()) * 1000})
+    return {viewer: rows} if rows else {}
+
+
 def ace_country_schedule(feed_ids, now):
     viewer = feed_ids.get("ACECountryRadio.us@KPVMLD")
     if not viewer:
@@ -1982,6 +2018,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     except (OSError, ValueError, ElementTree.ParseError):
         pass
     if include_regional:
+        schedules.update(fox_radio_schedule(feed_ids, now))
         schedules.update(ace_country_schedule(feed_ids, now))
         schedules.update(pbc_tv_schedule(feed_ids, now))
         schedules.update(talksport_schedule(feed_ids, now))
