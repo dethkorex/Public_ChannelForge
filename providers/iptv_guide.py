@@ -577,6 +577,8 @@ CABLECAST_GUIDES = {
 def cablecast_schedule(feed_ids, now):
     schedules = {}
     schedules.update(scvtv_schedule(feed_ids, now))
+    for host, feed in (("concordca.cablecast.tv", "ConcordTV.us@SD"), ("buenapark.cablecast.tv", "BPTV.us@SD")):
+        schedules.update(dated_cablecast_schedule(feed_ids, now, host, 1, feed, "America/Los_Angeles", cloud=True))
     for host, site, feed in (
         ("reflect-monroe-public-access.cablecast.tv", 1, "MonroeCommunityMediaPublicAccessChannel.us@SD"),
         ("reflect-monroe-public-access.cablecast.tv", 2, "MonroeCommunityMediaEducationChannel.us@SD"),
@@ -592,7 +594,7 @@ def scvtv_schedule(feed_ids, now):
     return dated_cablecast_schedule(feed_ids, now, "frontdoor.scvtv.com", 1, "SCVTV.us@SD", "America/Los_Angeles")
 
 
-def dated_cablecast_schedule(feed_ids, now, host, site, feed, zone):
+def dated_cablecast_schedule(feed_ids, now, host, site, feed, zone, cloud=False):
     viewer = feed_ids.get(feed)
     if not viewer:
         return {}
@@ -602,6 +604,8 @@ def dated_cablecast_schedule(feed_ids, now, host, site, feed, zone):
         date = day + timedelta(days=offset)
         url = (f"https://{host}/cablecastapi/publicsitedata/schedule"
                f"?site={site}&currentDay={date.isoformat()}")
+        if cloud:
+            url = "https://cloud.cablecast.tv/api/publicsitedata/schedule?" + urlencode({"host": host, "site": site, "currentDay": date.isoformat()})
         try:
             items = json.loads(fetch_bounded(url, 2 * MAX_XML))["scheduleItems"]
         except (OSError, ValueError, KeyError, TypeError):
@@ -609,7 +613,7 @@ def dated_cablecast_schedule(feed_ids, now, host, site, feed, zone):
         if not isinstance(items, list):
             continue
         for item in items:
-            if not isinstance(item, dict) or item.get("siteId") != site or item.get("channelId") != site or item.get("deleted"):
+            if not isinstance(item, dict) or str(item.get("siteId")) != str(site) or item.get("channelId") != site or item.get("deleted"):
                 continue
             try:
                 start = datetime.fromisoformat(item["runDateTime"])
