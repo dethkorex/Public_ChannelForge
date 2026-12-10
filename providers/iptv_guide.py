@@ -160,6 +160,8 @@ def additional_schedules(feed_ids, now):
     # This US-owned channel's catalog variant explicitly identifies its UK feed.
     if "SoReal.us@UK" in feed_ids:
         candidates.setdefault("SamsungTVPlus/gb", {})["GBBD1100009M9"] = feed_ids["SoReal.us@UK"]
+    if "StingrayHolidayscapes.ca@HD" in feed_ids:
+        candidates.setdefault("SamsungTVPlus/ca", {})["CA4000013R"] = feed_ids["StingrayHolidayscapes.ca@HD"]
 
     def load(item):
         path, matches = item
