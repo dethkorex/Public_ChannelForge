@@ -175,13 +175,22 @@ def fetch_bounded(url, limit, timeout=8):
 def additional_schedules(feed_ids, now):
     candidates = {}
     errors = (OSError, EOFError, ValueError, ElementTree.ParseError)
-    for provider in ("plex", "pluto", "roku", "samsung", "au", "nz", "pbs", "metv", "hgtvgo"):
+    def mapping_for(provider):
         try:
             data = fetch_bounded(f"{MAPPING_BASE}i.mjh.nz_{provider}.channels.xml", 4 * MAX_XML)
             if b"<!DOCTYPE" in data.upper():
-                continue
-            mapping = ElementTree.fromstring(data)
+                return None
+            return ElementTree.fromstring(data)
         except errors:
+            return None
+
+    # Independent public mapping lookups should not serialize nine timeouts.
+    # map preserves provider preference while bounding connections and memory.
+    providers = ("plex", "pluto", "roku", "samsung", "au", "nz", "pbs", "metv", "hgtvgo")
+    with ThreadPoolExecutor(max_workers=3) as workers:
+        mappings = list(workers.map(mapping_for, providers))
+    for mapping in mappings:
+        if mapping is None:
             continue
         for item in mapping.iter("channel"):
             variant = item.get("xmltv_id", "")
