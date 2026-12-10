@@ -705,17 +705,21 @@ def ewtn_africa_asia_schedule(feed_ids, now):
 
 
 def kpvm_prime_schedule(feed_ids, now):
-    viewer = feed_ids.get("KPVMLD251.us@HD")
+    return station_ott_schedule(feed_ids, now, "KPVMLD251.us@HD", "1992039760", "kpvm-prime-tv",
+                                "KPVM Prime TV", "America/Los_Angeles")
+
+
+def station_ott_schedule(feed_ids, now, feed, number, slug, label, timezone_name):
+    viewer = feed_ids.get(feed)
     if not viewer:
         return {}
-    pacific = ZoneInfo("America/Los_Angeles")
-    eastern = ZoneInfo("America/New_York")
+    local_zone = ZoneInfo(timezone_name)
     begin, end = now - timedelta(hours=1), now + timedelta(hours=13)
-    first_day, last_day = begin.astimezone(eastern).date(), end.astimezone(eastern).date()
+    first_day, last_day = begin.astimezone(local_zone).date(), end.astimezone(local_zone).date()
     entries = {}
     for offset in range((last_day - first_day).days + 2):
         day = first_day + timedelta(days=offset)
-        url = f"https://www.ontvtonight.com/guide/listings/channel/1992039760/kpvm-prime-tv.html?dt={day}"
+        url = f"https://www.ontvtonight.com/guide/listings/channel/{number}/{slug}.html?dt={day}"
         try:
             data = fetch_bounded(url, 2 * MAX_XML)
             if data.startswith(b"\x1f\x8b"):
@@ -726,7 +730,7 @@ def kpvm_prime_schedule(feed_ids, now):
             html = data.decode("utf-8")
         except (OSError, EOFError, ValueError):
             continue
-        if not re.search(rf'<option value="{day}"\s+selected\s*>', html):
+        if not re.search(rf'<option value="{day}"\s+selected\s*>', html) or f'<title>{label} TV Schedule' not in html:
             continue
         for row in html.split("<tr>"):
             airing = re.search(r'class="thin ott-channel-time">([^<]+)', row)
@@ -739,7 +743,7 @@ def kpvm_prime_schedule(feed_ids, now):
                 local_time = datetime.strptime(airing[1].strip(), "%I:%M %p").time()
             except ValueError:
                 continue
-            entries[datetime.combine(local_day, local_time, tzinfo=pacific)] = unescape(title[1]).strip()[:180]
+            entries[datetime.combine(local_day, local_time, tzinfo=local_zone)] = unescape(title[1]).strip()[:180]
     starts = sorted(entries)
     programmes = [
         {"title": entries[start], "start_epoch_ms": int(start.timestamp()) * 1000,
@@ -2097,6 +2101,13 @@ def refresh_schedule(feed_ids, now, include_regional=False):
     except (OSError, ValueError, ElementTree.ParseError):
         pass
     if include_regional:
+        for station in (
+            ("Movies.us@KPVMLD", "1992041053", "kpvm-movies", "KPVM Movies!", "America/Los_Angeles"),
+            ("OANPlus.us@KPVMLD", "11708189620", "kpvm-one-america-plus", "KPVM One America Plus", "America/Los_Angeles"),
+            ("DistrictofColumbiaNetwork.us@SD", "69028304", "district-of-columbia-network", "District of Columbia Network", "America/New_York"),
+            ("SFGovTV.us@SD", "69043475", "sfgov-tv", "SFGOV TV", "America/Los_Angeles"),
+        ):
+            schedules.update(station_ott_schedule(feed_ids, now, *station))
         schedules.update(rally_tv_schedule(feed_ids, now))
         schedules.update(awe_international_schedule(feed_ids, now))
         schedules.update(fox_radio_schedule(feed_ids, now))
