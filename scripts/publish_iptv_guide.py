@@ -59,7 +59,7 @@ def main():
     by_channel = {
         key: [{"title": row["title"], "start_epoch_ms": row["start_epoch_ms"], "stop_epoch_ms": row["stop_epoch_ms"]}
               for row in rows if row["stop_epoch_ms"] > begin and row["start_epoch_ms"] < end]
-        for key, rows in schedules.items()
+        for key, rows in schedules.items() if key in feed_ids.values()
     }
     by_channel = {key: rows for key, rows in by_channel.items() if rows}
     guide = {"generated_at": int(now.timestamp()), "schedules": by_channel}

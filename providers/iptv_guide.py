@@ -2281,7 +2281,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         if len(data) > MAX_XML:
             raise ValueError("XMLTV document too large")
         al_jazeera = xmltv_programs(data, now)
-        if al_jazeera:
+        if al_jazeera and VIEWER_ID in feed_ids.values():
             schedules[VIEWER_ID] = al_jazeera
     except (OSError, ValueError, ElementTree.ParseError):
         pass
