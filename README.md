@@ -20,6 +20,19 @@ The private source repository is not required or accessed during installation.
 
 ### Arch Linux and Omarchy
 
+If an extracted-archive reinstall left the application files missing, download
+the [5.2.10 Linux repair installer](https://github.com/dethkorex/Public_ChannelForge/releases/download/v5.2.10/ChannelForge-Linux-Install-Repair-5.2.10.sh)
+and run it as your normal desktop user:
+
+```bash
+bash "$HOME/Downloads/ChannelForge-Linux-Install-Repair-5.2.10.sh"
+```
+
+This downloads and checksum-verifies the complete public application archive,
+repairs stale removed-app markers on a fresh installation, and verifies both
+installed runtimes. Saved profiles and media are retained. The original 5.2.10
+packages are unchanged; this is a separate repair installer.
+
 Download `public-channelforge-5.2.10-1-any.pkg.tar.zst` from the
 [5.2.10 release](https://github.com/dethkorex/Public_ChannelForge/releases/tag/v5.2.10).
 Keep this package intact; do not extract it. In a terminal, run:
