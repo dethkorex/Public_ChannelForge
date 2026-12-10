@@ -11,7 +11,54 @@ Roku Store installations receive updates through Roku.
 
 [Manual Roku developer sideload](https://github.com/dethkorex/Public_ChannelForge/releases/tag/roku-v5.0.0-sideload)
 
+## Linux installation
+
+Download an application package from the release's **Assets** list. GitHub's
+**Source code (zip)**, **Source code (tar.gz)**, and repository **Code → Download ZIP**
+are not installers and do not contain the compiled Studio and TV runtimes.
+The private source repository is not required or accessed during installation.
+
+### Arch Linux and Omarchy
+
+Download `public-channelforge-5.2.10-1-any.pkg.tar.zst` from the
+[5.2.10 release](https://github.com/dethkorex/Public_ChannelForge/releases/tag/v5.2.10).
+Keep this package intact; do not extract it. In a terminal, run:
+
+```bash
+sudo pacman -U "$HOME/Downloads/public-channelforge-5.2.10-1-any.pkg.tar.zst"
+channelforge-tv
+```
+
+Change the download path if your browser saved the file elsewhere. The package
+installs both apps under `/opt/public-channelforge` and adds their app-menu entries.
+Launch Studio with `public-channelforge`. ChannelForge is downloaded from the
+official release, not installed by searching for it with `pacman -S`.
+
+### Linux archive installation
+
+Download `ChannelForge-5.2.10-linux-x64.tar.gz` from the release's **Assets** list.
+Extract the complete archive, including `assets/runtime`, then open a terminal
+inside the extracted `ChannelForge` folder and run as your normal desktop user:
+
+```bash
+bash install.sh
+"$HOME/.local/bin/channelforge-tv"
+```
+
+The installer requests sudo only when installing system dependencies. By default,
+the archive installs the apps into `~/.local/share/public-channelforge/app`
+(or the equivalent under your configured `XDG_DATA_HOME`). Both compiled files,
+`assets/runtime/studio.bin` and `assets/runtime/tv.bin`, must exist there.
+Launch Studio with `"$HOME/.local/bin/public-channelforge"`. These full command
+paths also work when `~/.local/bin` has not yet been added to your shell's PATH.
+Use the app-menu entries for normal desktop launch.
+
+If installation fails, copy the exact terminal error, including the missing
+filename or dependency name. Do not delete saved channels or connections to
+troubleshoot missing application files.
+
 ## Ownership and reuse
+
 
 **ChannelForge is proprietary software. All rights reserved.**
 
