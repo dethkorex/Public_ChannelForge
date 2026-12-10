@@ -1,6 +1,9 @@
 {
   "excluded_categories": [
-    "religious"
+    "religious",
+    "xxx",
+    "adult",
+    "erotic"
   ],
   "require_feed_languages": [
     "eng"

@@ -95,7 +95,7 @@ def read_playlist(address):
 
 
 def eligible_stations(policy):
-    """Require the exact English feed and exclude religious programming."""
+    """Require the exact English feed and exclude adult/religious programming."""
     metadata = {}
     for name in ("channels", "feeds"):
         with urlopen(f"https://iptv-org.github.io/api/{name}.json", timeout=15) as response:
@@ -106,6 +106,7 @@ def eligible_stations(policy):
     blocked_categories = set(policy["excluded_categories"])
     blocked = set(policy["excluded_stations"]) | ENGLISH_METADATA_EXCLUSIONS
     allowed = {row["id"] for row in metadata["channels"] if row["id"] not in blocked
+               and row.get("is_nsfw") is False
                and row.get("country") in policy["allowed_countries"]
                and not blocked_categories.intersection(row.get("categories", []))}
     return {(row["channel"], row["id"]) for row in metadata["feeds"]
@@ -140,6 +141,14 @@ def build(output, *, discovery=False):
     temporary = output / "index.tmp"
     temporary.write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     temporary.replace(output / "index.json")
+    if not discovery and output.resolve() == (Path(__file__).resolve().parents[1] / "assets" / "iptv-org").resolve():
+        live = Path(__file__).resolve().parents[1] / "directory" / "tv-catalog.json"
+        live.parent.mkdir(parents=True, exist_ok=True)
+        replacement = live.with_suffix(".tmp")
+        replacement.write_text(json.dumps({"revision": int(__import__("time").time()), "channels": entries},
+                                         ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        replacement.replace(live)
+
     print(f"{len(entries)} entries across {len(pages)} pages, {index['playable']} compatible HTTPS URLs")
 
 
