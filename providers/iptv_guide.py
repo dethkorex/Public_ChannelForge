@@ -577,6 +577,9 @@ CABLECAST_GUIDES = {
 def cablecast_schedule(feed_ids, now):
     schedules = {}
     schedules.update(scvtv_schedule(feed_ids, now))
+    # The catalog's COStv entry serves IRCTV stream-1; match the actual stream,
+    # not the unrelated city-name abbreviation.
+    schedules.update(dated_cablecast_schedule(feed_ids, now, "irctv.cablecast.tv", 1, "COStv.us@SD", "America/New_York", cloud=True))
     for host, feed in (("concordca.cablecast.tv", "ConcordTV.us@SD"), ("buenapark.cablecast.tv", "BPTV.us@SD")):
         schedules.update(dated_cablecast_schedule(feed_ids, now, host, 1, feed, "America/Los_Angeles", cloud=True))
     for host, site, feed in (
