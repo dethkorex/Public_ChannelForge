@@ -1,0 +1,13 @@
+{
+  "source_url":"https://www.charlottecountyfl.gov/core/fileparse.php/465/urlt/cctv-schedule.pdf",
+  "source_range":"December 4–13, 2026; grid visually verified December 10",
+  "timezone":"America/New_York",
+  "expires_at":"2026-12-14T00:00:00-05:00",
+  "common":[["00:00",420,"The Florida Channel"],["07:00",60,"Government Bulletin Board"],["08:00",30,"Fit for Duty"],["08:30",30,"Untold Stories"],["13:00",30,"Grill Sergeants"],["13:30",30,"Battleground"],["14:00",30,"Florida Crossroads"],["14:30",30,"Waterways"],["15:00",60,"Government Bulletin Board"],["16:00",30,"Fit for Duty"],["16:30",30,"Untold Stories"],["21:00",30,"Grill Sergeants"],["21:30",30,"Battleground"],["22:00",30,"Florida Crossroads"],["22:30",30,"Waterways"],["23:00",60,"Government Bulletin Board"]],
+  "days":{
+    "2026-12-10":[["09:00",120,"Charlotte County Legislative Delegation LIVE"],["11:00",30,"Best of CC-TV"],["11:30",90,"War Stories"],["17:00",30,"Capitol Update"],["17:30",30,"Best of CC-TV"],["18:00",120,"Charlotte County Legislative Delegation 12/10/26"],["20:00",30,"Best of CC-TV"],["20:30",30,"The Fentanyl Project"]],
+    "2026-12-11":[["09:00",180,"Board of Zoning Appeals 12/9/26"],["12:00",30,"Best of CC-TV"],["12:30",30,"The Fentanyl Project"],["17:00",30,"Best of CC-TV"],["17:30",30,"Capitol Update LIVE"],["18:00",180,"Board of Zoning Appeals 12/9/26"]],
+    "2026-12-12":[["09:00",120,"Board of County Commissioners Regular Meeting 12/8/26"],["11:00",30,"Best of CC-TV"],["11:30",90,"Choices and Chances The Film"],["17:00",60,"Pink Gold Rush"],["18:00",120,"Board of County Commissioners Regular Meeting 12/8/26"],["20:00",30,"Best of CC-TV"],["20:30",30,"The Fentanyl Project"]],
+    "2026-12-13":[["09:00",60,"War Stories"],["10:00",60,"NASA Sci Files"],["11:30",30,"NASA Connect"],["12:00",60,"Grill It Safe"],["17:00",60,"Rotonda - The Vision and the Reality"],["18:00",120,"Charlotte County Legislative Delegation 12/10/26"],["20:00",30,"Best of CC-TV"],["20:30",30,"The Fentanyl Project"]]
+  }
+}
