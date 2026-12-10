@@ -155,6 +155,8 @@ def additional_schedules(feed_ids, now):
     for guide_id, feed in SAMSUNG_US_ALIASES.items():
         if feed in feed_ids:
             candidates.setdefault("SamsungTVPlus/us", {})[guide_id] = feed_ids[feed]
+    if "TalkTV.uk@SD" in feed_ids:
+        candidates.setdefault("SamsungTVPlus/gb", {})["GB1200006IV"] = feed_ids["TalkTV.uk@SD"]
 
     def load(item):
         path, matches = item
