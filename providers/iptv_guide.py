@@ -2884,7 +2884,7 @@ def frequency_public_schedule(feed_ids, now):
         "RetroCrush.us@SD": (899, "RetroCrush"),
         "AsianCrush.us@SD": (900, "AsianCrush"),
         "MidnightPulp.us@SD": (897, "Midnight Pulp"),
-        "AFV.us@SD": (1208, "AFV"),
+        "AFV.us@SD": (1208, "America's Funniest Home Videos"),
         "OnPatrolLive.us@HD": (1287, "On Patrol: Live"),
         "ReelzFamousInfamous.us@HD": (190, "Reelz Famous & Infamous"),
         "TrueHistory.us@SD": (188, "True History"),
