@@ -146,6 +146,18 @@ def collect(mapping, now):
     with ThreadPoolExecutor(max_workers=2) as pool:
         for result in pool.map(load, COUNTRIES):
             schedules.update(result)
+    broadcaster_feeds = (
+        ("FTFSports.us@SD", "FTFLive.com", "https://1622862207.rsc.cdn77.org/FTF/ftf_schedule.xml"),
+        ("LacrosseTV.us@SD", "LSN", "https://1840769862.rsc.cdn77.org/FTF/lsn_schedule.xml"),
+    )
+    for feed, source, address in broadcaster_feeds:
+        if feed not in mapping:
+            continue
+        try:
+            with urlopen(address, timeout=12) as response:
+                schedules.update(parse_schedule(response, {source: mapping[feed]}, now, max_xml_size=500_000))
+        except (OSError, EOFError, ValueError, ElementTree.ParseError) as error:
+            print(f"Broadcaster guide for {feed} unavailable ({type(error).__name__}).")
     return schedules
 
 
