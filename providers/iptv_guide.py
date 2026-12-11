@@ -2921,6 +2921,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(passport_schedule(feed_ids, now, "ESTV.us@SD", "estv-hd/18805", "ES.TV", "America/New_York"))
         schedules.update(passport_schedule(feed_ids, now, "WFTSTV321.us@HD", "abc-wfts-tampa-bay-fl-hd/5719", "WFTS-HD", "America/New_York"))
         schedules.update(passport_schedule(feed_ids, now, "Newsmax2.us@SD", "newsmax2/37081", "NMTV2", "America/New_York"))
+        schedules.update(passport_schedule(feed_ids, now, "IONTV.us@East", "ion-eastern-feed/1274", "ION", "America/New_York"))
         schedules.update(passport_schedule(feed_ids, now, "OnTV4U.us@SD", "ontv4u/13142", "ONTV4U", "America/New_York"))
         schedules.update(passport_schedule(feed_ids, now, "RealAmericasVoice.us@KPVMLD",
             "americas-voice-kpvmdl3-las-vegas-nc/18514", "KPVM-LD3", "America/Los_Angeles"))
