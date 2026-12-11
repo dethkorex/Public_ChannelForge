@@ -5,6 +5,11 @@ on:
     - cron: '17 * * * *'
     - cron: '29 19 * * *'
   workflow_dispatch:
+    inputs:
+      refresh_regional:
+        description: Refresh regional XMLTV before publishing
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
@@ -20,7 +25,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Refresh regional XMLTV sources once daily
-        if: github.event.schedule == '29 19 * * *'
+        if: github.event.schedule == '29 19 * * *' || inputs.refresh_regional == true
         run: python -m scripts.import_regional_guides directory/program-guide-feeds.json directory/regional-guide.json
       - name: Refresh current-program feeds
         if: github.event.schedule == '*/5 * * * *'
