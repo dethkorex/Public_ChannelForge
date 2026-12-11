@@ -1,6 +1,7 @@
 name: Refresh public TV listings
 on:
   schedule:
+    - cron: '*/5 * * * *'
     - cron: '17 * * * *'
     - cron: '29 19 * * *'
   workflow_dispatch:
