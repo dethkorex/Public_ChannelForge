@@ -2878,6 +2878,48 @@ def whiplash_schedule(feed_ids, now):
     return result
 
 
+def frequency_public_schedule(feed_ids, now):
+    """Read the public schedules for exact Frequency playout IDs."""
+    sources = {
+        "RetroCrush.us@SD": (899, "RetroCrush"),
+        "AsianCrush.us@SD": (900, "AsianCrush"),
+        "MidnightPulp.us@SD": (897, "Midnight Pulp"),
+        "AFV.us@SD": (1208, "AFV"),
+        "OnPatrolLive.us@HD": (1287, "On Patrol: Live"),
+        "ReelzFamousInfamous.us@HD": (190, "Reelz Famous & Infamous"),
+        "TrueHistory.us@SD": (188, "True History"),
+    }
+
+    def load(feed):
+        channel_id, name = sources[feed]
+        try:
+            address = f"https://static.frequency.com/studio/epg/{channel_id}.json"
+            data = json.loads(fetch_bounded(address, 4 * MAX_XML))
+            channel = data["channel"]
+            if channel["id"] != channel_id or channel["name"].casefold() != name.casefold():
+                return feed, []
+            rows = {}
+            for item in data["schedule"]:
+                try:
+                    start = datetime.fromisoformat(item["start"])
+                    stop = datetime.fromisoformat(item["end"])
+                    title = item["title"].strip()
+                    if not start.tzinfo or not stop.tzinfo or not title or not timedelta(0) < stop - start <= timedelta(hours=12):
+                        continue
+                    if stop <= now or start >= now + timedelta(hours=24):
+                        continue
+                    key = int(start.timestamp()) * 1000
+                    rows[key] = {"title": title[:180], "start_epoch_ms": key, "stop_epoch_ms": int(stop.timestamp()) * 1000}
+                except (AttributeError, KeyError, TypeError, ValueError):
+                    continue
+            return feed, [rows[key] for key in sorted(rows)]
+        except (OSError, KeyError, TypeError, ValueError, AttributeError):
+            return feed, []
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return {feed_ids[feed]: rows for feed, rows in pool.map(load, sources.keys() & feed_ids.keys()) if rows}
+
+
 def refresh_schedule(feed_ids, now, include_regional=False):
     schedules = {}
     try:
@@ -2982,6 +3024,7 @@ def refresh_schedule(feed_ids, now, include_regional=False):
         schedules.update(xumo_schedule({key: viewer for key, viewer in feed_ids.items()
                                         if not any(row.get("stop_epoch_ms", 0) > now.timestamp() * 1000
                                                           for row in schedules.get(viewer, []))}, now))
+        schedules.update(frequency_public_schedule(feed_ids, now))
         schedules.update(plex_public_schedule({key: viewer for key, viewer in feed_ids.items()
                                                if not any(row.get("stop_epoch_ms", 0) > now.timestamp() * 1000
                                                           for row in schedules.get(viewer, []))}, now))
